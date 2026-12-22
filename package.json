@@ -19,7 +19,8 @@
     "org:open": "sf org open --target-org myCapstoneOrg",
     "org:status": "sf org display --target-org myCapstoneOrg",
     "org:assign-permset": "sf org assign permset --name Job_Application_Manager",
-    "setup:complete": "npm run org:setup && npm run org:deploy && npm run org:assign-permset"
+    "setup:complete": "npm run org:setup && npm run org:deploy && npm run org:assign-permset",
+    "docs:learning": "node scripts/learning-path/build.js"
   },
   "devDependencies": {
     "@lwc/eslint-plugin-lwc": "^2.2.0",

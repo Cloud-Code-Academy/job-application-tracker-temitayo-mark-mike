@@ -8,6 +8,7 @@ See the [Project Documentation Navigator](PROJECT_DOCUMENTATION_NAVIGATOR.md) fo
 
 Learning, development, and team collaboration resources.
 
+- [Learning Path](guides/LEARNING_PATH.md) - Beginner to senior, topic by topic, using this code. [Interactive version](learning-path.html) tracks progress (open it in a browser)
 - [Learning Journey Guide](guides/LEARNING_JOURNEY_GUIDE.md) - 4-week developer transformation roadmap
 - [Feature Implementation Guide](guides/FEATURE_IMPLEMENTATION_GUIDE.md) - How each feature was built
 - [Code Quality Guide](guides/CODE_QUALITY_GUIDE.md) - Best practices and coding standards
