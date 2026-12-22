@@ -1,14 +1,18 @@
 import { LightningElement, wire } from 'lwc';
 import { NavigationMixin } from 'lightning/navigation';
-import { getRecord, getFieldValue } from 'lightning/uiRecordApi';
+import { getRecord, getFieldValue, updateRecord } from 'lightning/uiRecordApi';
+import { ShowToastEvent } from 'lightning/platformShowToastEvent';
 import { refreshApex } from '@salesforce/apex';
 import USER_ID from '@salesforce/user/Id';
+import ID_FIELD from '@salesforce/schema/Job_Application__c.Id';
+import FOLLOW_UP_FIELD from '@salesforce/schema/Job_Application__c.Follow_Up_Date__c';
 import FIRST_NAME_FIELD from '@salesforce/schema/User.FirstName';
 import getApplicationAnalytics from '@salesforce/apex/ApplicationAnalyticsService.getApplicationAnalytics';
 import getFollowUps from '@salesforce/apex/ApplicationAnalyticsService.getFollowUps';
 import getUpcomingInterviews from '@salesforce/apex/InterviewCalendarService.getUpcomingInterviews';
 import {
     badgeClass,
+    dateFromToday,
     daysFromToday,
     errorMessage,
     formatCurrency,
@@ -22,6 +26,7 @@ import {
 
 const MAX_INTERVIEWS = 3;
 const MAX_FOLLOW_UPS = 4;
+const SNOOZE_DAYS = 7;
 
 export default class JobTrackerHomePage extends NavigationMixin(LightningElement) {
     userId = USER_ID;
@@ -30,6 +35,8 @@ export default class JobTrackerHomePage extends NavigationMixin(LightningElement
     isRetrying = false;
     interviews = [];
     followUps = [];
+    isSavingFollowUp = false;
+    wiredFollowUpsResult;
     wiredAnalyticsResult;
 
     quickLinks = [
@@ -59,8 +66,9 @@ export default class JobTrackerHomePage extends NavigationMixin(LightningElement
     }
 
     @wire(getFollowUps)
-    wiredFollowUps({ data }) {
-        if (data) this.followUps = data;
+    wiredFollowUps(result) {
+        this.wiredFollowUpsResult = result;
+        if (result.data) this.followUps = result.data;
     }
 
     get isLoading() {
@@ -91,7 +99,7 @@ export default class JobTrackerHomePage extends NavigationMixin(LightningElement
     }
 
     get stats() {
-        const { activeApplications = 0, interviewRate, successRate } = this.analytics;
+        const { activeApplications = 0, submittedApplications = 0, interviewRate, successRate } = this.analytics;
         const countWhere = (test) =>
             this.analytics.statusBreakdown.reduce((sum, item) => sum + (test(item.label) ? item.count : 0), 0);
         return [
@@ -100,12 +108,12 @@ export default class JobTrackerHomePage extends NavigationMixin(LightningElement
             {
                 label: 'Interview rate',
                 value: formatPercent(interviewRate),
-                note: `${countWhere(reachedInterview)} of ${this.total} reached interviews`
+                note: `${countWhere(reachedInterview)} of ${submittedApplications} submitted`
             },
             {
                 label: 'Success rate',
                 value: formatPercent(successRate),
-                note: `${countWhere((status) => status === 'Accepted')} accepted`
+                note: `${countWhere((status) => status === 'Accepted')} of ${submittedApplications} submitted`
             }
         ];
     }
@@ -145,6 +153,7 @@ export default class JobTrackerHomePage extends NavigationMixin(LightningElement
             recordId: item.relatedRecordId || item.id,
             title: item.subject,
             detail: this.interviewTime(item),
+            isFollowUp: false,
             icon: 'utility:event',
             iconLabel: 'Interview',
             when: relativeDay(item.startTime),
@@ -157,6 +166,9 @@ export default class JobTrackerHomePage extends NavigationMixin(LightningElement
                 recordId: item.Id,
                 title: `Follow up with ${item.Company_Name__c}`,
                 detail: item.Position_Title__c,
+                isFollowUp: true,
+                snoozeLabel: `Snooze the ${item.Company_Name__c} follow-up for a week`,
+                doneLabel: `Mark the ${item.Company_Name__c} follow-up as done`,
                 icon: 'utility:reminder',
                 iconLabel: 'Follow-up',
                 when: days < 0 ? 'Overdue' : relativeDay(item.Follow_Up_Date__c),
@@ -181,6 +193,30 @@ export default class JobTrackerHomePage extends NavigationMixin(LightningElement
             await refreshApex(this.wiredAnalyticsResult);
         } finally {
             this.isRetrying = false;
+        }
+    }
+
+    handleSnooze(event) {
+        const date = dateFromToday(SNOOZE_DAYS);
+        this.saveFollowUp(event.currentTarget.dataset.id, date, `Follow-up moved to ${formatDate(date)}`);
+    }
+
+    handleDone(event) {
+        this.saveFollowUp(event.currentTarget.dataset.id, null, 'Follow-up done');
+    }
+
+    async saveFollowUp(id, date, message) {
+        this.isSavingFollowUp = true;
+        try {
+            await updateRecord({
+                fields: { [ID_FIELD.fieldApiName]: id, [FOLLOW_UP_FIELD.fieldApiName]: date }
+            });
+            this.toast(message, '', 'success');
+            await refreshApex(this.wiredFollowUpsResult);
+        } catch (error) {
+            this.toast("Couldn't update the follow-up", errorMessage(error), 'error');
+        } finally {
+            this.isSavingFollowUp = false;
         }
     }
 
@@ -211,5 +247,9 @@ export default class JobTrackerHomePage extends NavigationMixin(LightningElement
             type: 'standard__objectPage',
             attributes: { objectApiName: 'Job_Application__c', actionName }
         });
+    }
+
+    toast(title, message, variant) {
+        this.dispatchEvent(new ShowToastEvent({ title, message, variant }));
     }
 }

@@ -376,4 +376,39 @@ public inherited sharing class ApplicationAnalyticsServiceTest {
         System.assertEquals(2, followUps.size(), 'Should skip closed and far-off follow-ups');
         System.assertEquals(applied[1].Id, followUps[0].Id, 'Most overdue should come first');
     }
+    
+    /**
+     * @description Test drafts don't lower the interview and success rates
+     */
+    @isTest
+    static void testRatesIgnoreDrafts() {
+        Decimal before = (Decimal)ApplicationAnalyticsService.getApplicationAnalytics().get('interviewRate');
+        insert new List<Job_Application__c>{
+            new Job_Application__c(Company_Name__c = 'Draft 1', Position_Title__c = 'Developer', Status__c = 'Saved'),
+            new Job_Application__c(Company_Name__c = 'Draft 2', Position_Title__c = 'Developer', Status__c = 'Applying')
+        };
+        
+        Map<String, Object> analytics = ApplicationAnalyticsService.getApplicationAnalytics();
+        
+        System.assertEquals(14, (Integer)analytics.get('totalApplications'), 'Drafts still count towards the total');
+        System.assertEquals(12, (Integer)analytics.get('submittedApplications'), 'Drafts are not submitted');
+        System.assertEquals(before, (Decimal)analytics.get('interviewRate'), 'Drafts should not change the rate');
+    }
+    
+    /**
+     * @description Test only open applications with a salary can be compared
+     */
+    @isTest
+    static void testGetApplicationsWithSalary() {
+        Job_Application__c noSalary = [SELECT Id FROM Job_Application__c WHERE Status__c = 'Applied' LIMIT 1];
+        noSalary.Salary__c = null;
+        update noSalary;
+        
+        List<Job_Application__c> applications = ApplicationAnalyticsService.getApplicationsWithSalary();
+        
+        System.assertEquals(8, applications.size(), '4 Applied, 3 Interviewing and 1 Negotiating');
+        for (Job_Application__c app : applications) {
+            System.assert(app.Salary__c > 0, 'Each needs a salary to compare');
+        }
+    }
 }

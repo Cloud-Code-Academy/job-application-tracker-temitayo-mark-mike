@@ -47,7 +47,7 @@
                         </div>
                         <ul lwc:if={hasUpNext} class="rows">
                             <template for:each={upNext} for:item="item">
-                                <li key={item.key} class="row">
+                                <li key={item.key} class="row up-next">
                                     <lightning-icon
                                         icon-name={item.icon}
                                         alternative-text={item.iconLabel}
@@ -60,6 +60,28 @@
                                         <p class="row-detail">{item.detail}</p>
                                     </div>
                                     <span class={item.badge}>{item.when}</span>
+                                    <div lwc:if={item.isFollowUp} class="follow-up-actions">
+                                        <button
+                                            type="button"
+                                            class="small-button snooze"
+                                            data-id={item.recordId}
+                                            aria-label={item.snoozeLabel}
+                                            disabled={isSavingFollowUp}
+                                            onclick={handleSnooze}
+                                        >
+                                            Snooze 1 week
+                                        </button>
+                                        <button
+                                            type="button"
+                                            class="small-button done"
+                                            data-id={item.recordId}
+                                            aria-label={item.doneLabel}
+                                            disabled={isSavingFollowUp}
+                                            onclick={handleDone}
+                                        >
+                                            Done
+                                        </button>
+                                    </div>
                                 </li>
                             </template>
                         </ul>

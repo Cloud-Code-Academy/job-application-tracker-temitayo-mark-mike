@@ -6,6 +6,7 @@ import { refreshApex } from '@salesforce/apex';
 import ID_FIELD from '@salesforce/schema/Job_Application__c.Id';
 import STATUS_FIELD from '@salesforce/schema/Job_Application__c.Status__c';
 import getApplicationAnalytics from '@salesforce/apex/ApplicationAnalyticsService.getApplicationAnalytics';
+import getApplicationTrends from '@salesforce/apex/ApplicationAnalyticsService.getApplicationTrends';
 import {
     STATUSES,
     canMoveStatus,
@@ -13,8 +14,11 @@ import {
     errorMessage,
     formatCurrency,
     formatDate,
-    formatPercent
+    formatPercent,
+    toUserTime
 } from 'c/jobUtils';
+
+const TREND_MONTHS = 6;
 
 export default class ApplicationAnalyticsDashboard extends NavigationMixin(LightningElement) {
     analytics;
@@ -22,6 +26,9 @@ export default class ApplicationAnalyticsDashboard extends NavigationMixin(Light
     isRefreshing = false;
     searchTerm = '';
     wiredAnalyticsResult;
+
+    trends;
+    wiredTrendsResult;
 
     // The card being dragged, and the card being saved
     dragged;
@@ -36,6 +43,13 @@ export default class ApplicationAnalyticsDashboard extends NavigationMixin(Light
         } else if (result.error) {
             this.error = errorMessage(result.error, 'Your applications could not be loaded.');
         }
+    }
+
+    // The chart is an extra: if it can't load, the rest of the page still works
+    @wire(getApplicationTrends, { timeframe: TREND_MONTHS })
+    wiredTrends(result) {
+        this.wiredTrendsResult = result;
+        if (result.data) this.trends = result.data;
     }
 
     get isLoading() {
@@ -55,18 +69,41 @@ export default class ApplicationAnalyticsDashboard extends NavigationMixin(Light
     }
 
     get stats() {
-        const { totalApplications, activeApplications, interviewRate, successRate, averageSalary, minSalary, maxSalary } =
+        const { totalApplications, activeApplications, submittedApplications, interviewRate, successRate, averageSalary, minSalary, maxSalary } =
             this.analytics;
         return [
             { label: 'Applications', value: totalApplications, note: `${activeApplications} active` },
-            { label: 'Interview rate', value: formatPercent(interviewRate), note: 'Reached interviews or further' },
-            { label: 'Success rate', value: formatPercent(successRate), note: 'Offers accepted' },
+            { label: 'Interview rate', value: formatPercent(interviewRate), note: `Of ${submittedApplications} submitted` },
+            { label: 'Success rate', value: formatPercent(successRate), note: `Of ${submittedApplications} submitted` },
             {
                 label: 'Average salary',
                 value: maxSalary ? formatCurrency(averageSalary) : '–',
                 note: maxSalary ? `${formatCurrency(minSalary)} to ${formatCurrency(maxSalary)}` : 'No salaries added yet'
             }
         ];
+    }
+
+    /** The last six months, oldest first. Apex leaves out months with no applications. */
+    get months() {
+        const counts = new Map(this.trends.map((item) => [item.month, item.count]));
+        const now = toUserTime(new Date());
+        const months = [];
+        for (let ago = TREND_MONTHS - 1; ago >= 0; ago--) {
+            const date = new Date(now.getFullYear(), now.getMonth() - ago, 1);
+            const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+            months.push({
+                key,
+                label: date.toLocaleDateString('en-US', { month: 'short' }),
+                name: date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+                count: counts.get(key) || 0
+            });
+        }
+        const highest = Math.max(...months.map((month) => month.count), 1);
+        return months.map((month) => ({
+            ...month,
+            title: `${month.name}: ${month.count}`,
+            style: `height: ${(month.count / highest) * 100}%`
+        }));
     }
 
     get stages() {
@@ -161,7 +198,7 @@ export default class ApplicationAnalyticsDashboard extends NavigationMixin(Light
 
     async refresh() {
         try {
-            await refreshApex(this.wiredAnalyticsResult);
+            await Promise.all([refreshApex(this.wiredAnalyticsResult), refreshApex(this.wiredTrendsResult)]);
         } catch (error) {
             this.toast("Couldn't refresh", errorMessage(error), 'error');
         }

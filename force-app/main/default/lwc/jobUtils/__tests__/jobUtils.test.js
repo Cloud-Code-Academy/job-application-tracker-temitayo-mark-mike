@@ -2,6 +2,7 @@ import {
     STATUSES,
     canMoveStatus,
     csvCell,
+    dateFromToday,
     daysFromToday,
     errorMessage,
     formatDate,
@@ -62,6 +63,13 @@ describe('c-job-utils', () => {
         ['2026-01-01', '2 months ago']
     ])('describes %s as %s', (date, expected) => {
         expect(relativeDay(date, NOW)).toBe(expected);
+    });
+
+    it("counts dates from the user's today", () => {
+        // Still March 10 in New York, already March 11 in UTC
+        const lateEvening = new Date('2026-03-11T02:00:00Z');
+        expect(dateFromToday(0, lateEvening)).toBe('2026-03-10');
+        expect(dateFromToday(30, lateEvening)).toBe('2026-04-09');
     });
 
     it('rounds percentages to one decimal', () => {

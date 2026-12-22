@@ -2,6 +2,7 @@ import { createElement } from 'lwc';
 import SalaryCalculator from 'c/salaryCalculator';
 import { getRecord, updateRecord } from 'lightning/uiRecordApi';
 import getActiveTaxConfiguration from '@salesforce/apex/TaxConfigurationService.getActiveTaxConfiguration';
+import getApplicationsWithSalary from '@salesforce/apex/ApplicationAnalyticsService.getApplicationsWithSalary';
 import { DEFAULT_TAX_CONFIG, calculatePay } from '../taxMath';
 
 jest.mock(
@@ -12,6 +13,23 @@ jest.mock(
     },
     { virtual: true }
 );
+
+jest.mock(
+    '@salesforce/apex/ApplicationAnalyticsService.getApplicationsWithSalary',
+    () => {
+        const { createApexTestWireAdapter } = require('@salesforce/sfdx-lwc-jest');
+        return { default: createApexTestWireAdapter(jest.fn()) };
+    },
+    { virtual: true }
+);
+
+const APPLICATIONS = [100000, 110000, 90000, 95000, 105000].map((salary, index) => ({
+    Id: `a${index}`,
+    Company_Name__c: `Company ${index}`,
+    Position_Title__c: 'Developer',
+    Status__c: 'Applied',
+    Salary__c: salary
+}));
 
 const flush = () => new Promise((resolve) => process.nextTick(resolve));
 
@@ -76,14 +94,41 @@ describe('c-salary-calculator', () => {
         expect(element.shadowRoot.textContent).toContain('2030 federal rates');
     });
 
-    it('compares two offers', async () => {
+    it('compares a typed offer, highest take-home pay first', async () => {
         const element = create();
         await enter(element, '.salary', '100000');
-        button(element, 'Compare another offer').click();
+        button(element, 'Add another offer').click();
         await flush();
         await enter(element, '.other-salary', '110000');
-        expect($(element, '.comparison').textContent).toContain('Offer B pays');
-        expect($(element, '.comparison').textContent).toContain('+$10,000');
+        const rows = [...element.shadowRoot.querySelectorAll('.comparison tbody tr')].map((row) => row.textContent);
+        expect(rows[0]).toContain('Other offer');
+        expect(rows[0]).toContain('Highest');
+        expect(rows[1]).toContain('Salary entered above');
+        expect(rows[1]).toContain('less a month');
+    });
+
+    it('compares up to four open applications without typing a salary', async () => {
+        const element = create();
+        getApplicationsWithSalary.emit(APPLICATIONS);
+        await flush();
+        const choices = () => [...element.shadowRoot.querySelectorAll('.choice')];
+        choices()[0].click();
+        await flush();
+        expect($(element, '.comparison table')).toBeNull();
+        choices()
+            .slice(1, 4)
+            .forEach((choice) => choice.click());
+        await flush();
+        expect(choices()[4].disabled).toBe(true);
+        const names = [...element.shadowRoot.querySelectorAll('.comparison .offer-name')].map((name) => name.textContent);
+        expect(names).toEqual(['Company 1', 'Company 0', 'Company 3', 'Company 2']);
+    });
+
+    it("leaves the record's own application out of the choices", async () => {
+        const element = create({ recordId: 'a0' });
+        getApplicationsWithSalary.emit(APPLICATIONS);
+        await flush();
+        expect(element.shadowRoot.querySelectorAll('.choice')).toHaveLength(4);
     });
 
     it('rejects a negative salary', async () => {

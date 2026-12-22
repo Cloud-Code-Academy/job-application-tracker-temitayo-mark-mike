@@ -20,9 +20,14 @@
 
 **Added**
 - Drag-and-drop status changes on the Kanban board, with a menu for keyboard and touch, plus search.
-- Side-by-side offer comparison in the salary calculator.
+- Take-home pay comparison across open applications in the salary calculator.
+- Snooze and Done buttons on follow-ups, and a chart of applications per month.
+- `scripts/apex/recalculate-take-home-pay.apex`, to update saved take-home pay after a rate change.
 - "Up next" on the home page: upcoming interviews and follow-ups due.
 - Shared `theme` and `jobUtils` modules, and `npm run validate:lwc`.
+
+**Changed**
+- Interview and success rates count submitted applications only, not Saved or Applying ones.
 
 **Removed**
 - "Deploy to Production" and "Clear Cache" buttons, which reported success without doing anything.

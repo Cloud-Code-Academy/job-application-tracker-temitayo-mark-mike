@@ -54,6 +54,14 @@ export function toUserTime(value) {
     return new Date(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute);
 }
 
+/** A date in the format Date fields use, counted from the user's today: "2026-03-01" */
+export function dateFromToday(days, now = new Date()) {
+    const today = toUserTime(now);
+    const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() + days);
+    const twoDigits = (number) => String(number).padStart(2, '0');
+    return `${date.getFullYear()}-${twoDigits(date.getMonth() + 1)}-${twoDigits(date.getDate())}`;
+}
+
 /** The reverse of toUserTime: the ISO instant at which the user's clock shows these local parts. */
 export function fromUserTime(date) {
     const asUtc = (local) =>

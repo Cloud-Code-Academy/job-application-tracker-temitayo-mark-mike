@@ -12,6 +12,7 @@ public with sharing class ApplicationAnalyticsService {
     private static final Set<String> INTERVIEW_STATUSES = new Set<String>{
         'Interviewing', 'Negotiating', 'Accepted'
     };
+    private static final Set<String> DRAFT_STATUSES = new Set<String>{ 'Saved', 'Applying' };
     private static final Integer FOLLOW_UP_WINDOW_DAYS = 7;
     private static final Integer MAX_LIST_SIZE = 50;
     
@@ -36,6 +37,7 @@ public with sharing class ApplicationAnalyticsService {
             // Calculate basic metrics
             analytics.put('totalApplications', applications.size());
             analytics.put('activeApplications', getActiveApplicationsCount(applications));
+            analytics.put('submittedApplications', getSubmittedCount(applications));
             analytics.put('interviewRate', calculateInterviewRate(applications));
             analytics.put('successRate', calculateSuccessRate(applications));
             
@@ -76,44 +78,52 @@ public with sharing class ApplicationAnalyticsService {
     }
     
     /**
-     * @description Calculates interview rate percentage
+     * @description Counts applications that have been sent to an employer
+     * @param applications List of job applications
+     * @return Number of applications past the Saved and Applying stages
+     */
+    private static Integer getSubmittedCount(List<Job_Application__c> applications) {
+        Integer count = 0;
+        for (Job_Application__c app : applications) {
+            if (!DRAFT_STATUSES.contains(app.Status__c)) {
+                count++;
+            }
+        }
+        return count;
+    }
+    
+    /**
+     * @description Calculates the share of submitted applications that reached an interview
      * @param applications List of job applications
      * @return Interview rate as percentage
      */
     private static Decimal calculateInterviewRate(List<Job_Application__c> applications) {
-        if (applications.isEmpty()) {
-            return 0;
-        }
-        
-        Integer interviewingCount = 0;
-        for (Job_Application__c app : applications) {
-            if (app.Status__c == 'Interviewing' || app.Status__c == 'Negotiating' || 
-                app.Status__c == 'Accepted') {
-                interviewingCount++;
-            }
-        }
-        
-        return (Decimal.valueOf(interviewingCount) / applications.size()) * 100;
+        return percentOfSubmitted(applications, INTERVIEW_STATUSES);
     }
     
     /**
-     * @description Calculates success rate percentage
+     * @description Calculates the share of submitted applications that were accepted
      * @param applications List of job applications
      * @return Success rate as percentage
      */
     private static Decimal calculateSuccessRate(List<Job_Application__c> applications) {
-        if (applications.isEmpty()) {
+        return percentOfSubmitted(applications, new Set<String>{ 'Accepted' });
+    }
+    
+    // Drafts can't lead to an interview yet, so counting them would understate the rates
+    private static Decimal percentOfSubmitted(List<Job_Application__c> applications, Set<String> statuses) {
+        Integer submitted = getSubmittedCount(applications);
+        if (submitted == 0) {
             return 0;
         }
         
-        Integer successCount = 0;
+        Integer matches = 0;
         for (Job_Application__c app : applications) {
-            if (app.Status__c == 'Accepted') {
-                successCount++;
+            if (statuses.contains(app.Status__c)) {
+                matches++;
             }
         }
-        
-        return (Decimal.valueOf(successCount) / applications.size()) * 100;
+        return (Decimal.valueOf(matches) / submitted) * 100;
     }
     
     /**
@@ -387,6 +397,7 @@ public with sharing class ApplicationAnalyticsService {
             Map<String, Object> stats = getSalaryAnalytics(applications);
             stats.put('totalApplications', applications.size());
             stats.put('activeApplications', getActiveApplicationsCount(applications));
+            stats.put('submittedApplications', getSubmittedCount(applications));
             stats.put('interviewsScheduled', interviews);
             stats.put('statusBreakdown', statusCounts);
             stats.put('topCompanies', getTopCompanies(companyCounts, 5));
@@ -431,6 +442,23 @@ public with sharing class ApplicationAnalyticsService {
             AND Status__c NOT IN ('Accepted', 'Closed')
             ORDER BY Follow_Up_Date__c ASC
             LIMIT 10
+        ];
+    }
+    
+    /**
+     * @description Gets open applications that have a salary, for comparing take-home pay
+     * @return List of job applications, most recently updated first
+     */
+    @AuraEnabled(cacheable=true)
+    public static List<Job_Application__c> getApplicationsWithSalary() {
+        return [
+            SELECT Id, Company_Name__c, Position_Title__c, Status__c, Salary__c
+            FROM Job_Application__c
+            WHERE OwnerId = :UserInfo.getUserId()
+            AND Salary__c > 0
+            AND Status__c NOT IN ('Accepted', 'Closed')
+            ORDER BY LastModifiedDate DESC
+            LIMIT :MAX_LIST_SIZE
         ];
     }
     

@@ -15,7 +15,7 @@ export default class DocumentationViewer extends LightningElement {
                 },
                 {
                     heading: 'Quick Start Guide',
-                    text: '1. **Job Applications Tab** — Create a new application by clicking "New". Fill in Company Name, Position Title, Status, Salary, and Location. The app auto-generates follow-up tasks when you save.\n2. **Application Analytics** — See your key numbers, and drag applications between stages on the Kanban board to update their status.\n3. **Salary Calculator** — Enter any salary amount to see real-time federal tax, Social Security, Medicare, and take-home pay breakdowns using 2026 tax brackets. Compare two offers side by side.\n4. **Interview Calendar** — Schedule interviews with date/time pickers, platform selection (Zoom, Teams, etc.), and automatic conflict detection. View upcoming and past interviews in the timeline.\n5. **List Views** — Use pre-built filters like "Needs Follow-Up", "Interviewing", "Top Salary", and "Remote Positions" to quickly find what you need.\n6. **Documentation** — You are here! Reference guides for the entire application.'
+                    text: '1. **Job Applications Tab** — Create a new application by clicking "New". Fill in Company Name, Position Title, Status, Salary, and Location. The app auto-generates follow-up tasks when you save.\n2. **Application Analytics** — See your key numbers, and drag applications between stages on the Kanban board to update their status.\n3. **Salary Calculator** — Enter any salary amount to see real-time federal tax, Social Security, Medicare, and take-home pay breakdowns using 2026 tax brackets. Compare it with your open applications.\n4. **Interview Calendar** — Schedule interviews with date/time pickers, platform selection (Zoom, Teams, etc.), and automatic conflict detection. View upcoming and past interviews in the timeline.\n5. **List Views** — Use pre-built filters like "Needs Follow-Up", "Interviewing", "Top Salary", and "Remote Positions" to quickly find what you need.\n6. **Documentation** — You are here! Reference guides for the entire application.'
                 },
                 {
                     heading: 'Key Features at a Glance',
@@ -103,7 +103,7 @@ export default class DocumentationViewer extends LightningElement {
             content: [
                 {
                     heading: 'How It Works',
-                    text: 'The Salary Calculator estimates take-home pay as you type. It loads tax rates from **Custom Metadata** (`Tax_Configuration__mdt`) once, then calculates in the browser.\n\n`SalaryCalculationService` reads the same metadata when a job application is saved, so the calculator and the saved record always agree.\n\n**Compare another offer** adds a second salary and shows the difference after tax, side by side.'
+                    text: 'The Salary Calculator estimates take-home pay as you type. It loads tax rates from **Custom Metadata** (`Tax_Configuration__mdt`) once, then calculates in the browser.\n\n`SalaryCalculationService` reads the same metadata when a job application is saved, so the calculator and the saved record always agree.\n\n**Compare take-home pay** ranks up to four of your open applications by what they pay after tax. **Add another offer** includes one you haven\'t tracked.'
                 },
                 {
                     heading: 'Tax Components Explained',
@@ -157,7 +157,7 @@ export default class DocumentationViewer extends LightningElement {
                 },
                 {
                     heading: 'Summary Metrics',
-                    text: '• **Applications** — How many you are tracking, and how many are still active (not Closed)\n• **Interview rate** — Share of applications in Interviewing, Negotiating or Accepted\n• **Success rate** — Share of applications in Accepted\n• **Average salary** — Average and range across applications with a salary'
+                    text: '• **Applications** — How many you are tracking, and how many are still active (not Closed)\n• **Interview rate** — Share of submitted applications in Interviewing, Negotiating or Accepted. Saved and Applying don\'t count, because they haven\'t been sent yet\n• **Success rate** — Share of submitted applications in Accepted\n• **Average salary** — Average and range across applications with a salary'
                 },
                 {
                     heading: 'Pipeline Board',

@@ -2,6 +2,7 @@ import { LightningElement, api, wire } from 'lwc';
 import { getRecord, getFieldValue, updateRecord } from 'lightning/uiRecordApi';
 import { ShowToastEvent } from 'lightning/platformShowToastEvent';
 import getActiveTaxConfiguration from '@salesforce/apex/TaxConfigurationService.getActiveTaxConfiguration';
+import getApplicationsWithSalary from '@salesforce/apex/ApplicationAnalyticsService.getApplicationsWithSalary';
 import SALARY_FIELD from '@salesforce/schema/Job_Application__c.Salary__c';
 import FEDERAL_TAX_FIELD from '@salesforce/schema/Job_Application__c.Federal_Tax__c';
 import SOCIAL_SECURITY_TAX_FIELD from '@salesforce/schema/Job_Application__c.Social_Security_Tax__c';
@@ -12,6 +13,7 @@ import { errorMessage, formatCurrency, formatPercent } from 'c/jobUtils';
 import { DEFAULT_TAX_CONFIG, calculatePay } from './taxMath';
 
 const MAX_SALARY = 10000000;
+const MAX_SELECTED = 4;
 
 export default class SalaryCalculator extends LightningElement {
     @api recordId;
@@ -20,6 +22,8 @@ export default class SalaryCalculator extends LightningElement {
     salary = 0;
     otherSalary = 0;
     isComparing = false;
+    applications = [];
+    selectedIds = [];
     isSaving = false;
     loadError;
 
@@ -39,6 +43,12 @@ export default class SalaryCalculator extends LightningElement {
         } else if (error) {
             this.loadError = errorMessage(error, "This application's salary could not be loaded.");
         }
+    }
+
+    // Without this list the calculator still works, just without the application comparison
+    @wire(getApplicationsWithSalary)
+    wiredApplications({ data }) {
+        if (data) this.applications = data;
     }
 
     get error() {
@@ -63,12 +73,52 @@ export default class SalaryCalculator extends LightningElement {
         return !this.hasResult && !this.error;
     }
 
-    get showComparison() {
-        return this.hasResult && this.isComparing && this.otherSalary > 0;
+    /** Open applications to pick from. The record this calculator sits on is already the salary above. */
+    get choices() {
+        const isFull = this.selectedIds.length >= MAX_SELECTED;
+        return this.applications
+            .filter((app) => app.Id !== this.recordId)
+            .map((app) => {
+                const selected = this.selectedIds.includes(app.Id);
+                return {
+                    id: app.Id,
+                    label: `${app.Company_Name__c}, ${formatCurrency(app.Salary__c)}`,
+                    pressed: String(selected),
+                    className: selected ? 'choice choice-selected' : 'choice',
+                    disabled: isFull && !selected
+                };
+            });
     }
 
-    get salaryLabel() {
-        return this.isComparing ? 'Offer A: annual salary' : 'Annual salary';
+    get hasChoices() {
+        return this.choices.length > 0;
+    }
+
+    get showComparison() {
+        return !this.error && this.offers.length > 1;
+    }
+
+    get showComparisonCard() {
+        return this.hasChoices || this.showComparison;
+    }
+
+    get offers() {
+        const offers = [];
+        if (this.salary > 0) offers.push({ id: 'entered', name: 'Salary entered above', salary: this.salary });
+        if (this.isComparing && this.otherSalary > 0) {
+            offers.push({ id: 'other', name: 'Other offer', salary: this.otherSalary });
+        }
+        this.applications
+            .filter((app) => this.selectedIds.includes(app.Id))
+            .forEach((app) => {
+                offers.push({
+                    id: app.Id,
+                    name: app.Company_Name__c,
+                    detail: `${app.Position_Title__c}, ${app.Status__c}`,
+                    salary: app.Salary__c
+                });
+            });
+        return offers;
     }
 
     get salaryValue() {
@@ -80,7 +130,7 @@ export default class SalaryCalculator extends LightningElement {
     }
 
     get compareLabel() {
-        return this.isComparing ? 'Stop comparing' : 'Compare another offer';
+        return this.isComparing ? 'Remove other offer' : 'Add another offer';
     }
 
     get cannotSave() {
@@ -123,37 +173,28 @@ export default class SalaryCalculator extends LightningElement {
         });
     }
 
+    /** Highest take-home pay first */
     get comparison() {
-        const a = { gross: this.salary, ...this.pay };
-        const b = { gross: this.otherSalary, ...calculatePay(this.otherSalary, this.taxConfig) };
-        return [
-            { label: 'Salary', field: 'gross' },
-            { label: 'Total tax', field: 'totalTax' },
-            { label: 'Take-home per year', field: 'takeHomeYearly' },
-            { label: 'Take-home per month', field: 'takeHomeMonthly' }
-        ].map(({ label, field }) => ({
-            label,
-            a: formatCurrency(a[field]),
-            b: formatCurrency(b[field]),
-            difference: this.signed(b[field] - a[field])
-        }));
-    }
-
-    get comparisonSummary() {
-        const difference = calculatePay(this.otherSalary, this.taxConfig).takeHomeMonthly - this.pay.takeHomeMonthly;
-        if (Math.round(difference) === 0) return 'Both offers pay the same after tax.';
-        const winner = difference > 0 ? 'B' : 'A';
-        return `Offer ${winner} pays ${formatCurrency(Math.abs(difference))} more per month after tax.`;
+        const rows = this.offers
+            .map((offer) => ({ ...offer, pay: calculatePay(offer.salary, this.taxConfig) }))
+            .sort((a, b) => b.pay.takeHomeYearly - a.pay.takeHomeYearly);
+        const best = rows[0].pay.takeHomeMonthly;
+        return rows.map(({ id, name, detail, salary, pay }) => {
+            const gap = Math.round(best - pay.takeHomeMonthly);
+            return {
+                id,
+                name,
+                detail,
+                salary: formatCurrency(salary),
+                year: formatCurrency(pay.takeHomeYearly),
+                month: formatCurrency(pay.takeHomeMonthly),
+                gap: gap === 0 ? 'Highest' : `${formatCurrency(gap)} less a month`
+            };
+        });
     }
 
     get ratesNote() {
         return `Estimate using ${this.taxConfig.taxYear} federal rates for a single filer taking the standard deduction. State and local taxes, benefits and retirement contributions are not included.`;
-    }
-
-    signed(amount) {
-        const rounded = Math.round(amount);
-        if (rounded === 0) return '$0';
-        return `${rounded > 0 ? '+' : '−'}${formatCurrency(Math.abs(rounded))}`;
     }
 
     handleSalaryChange(event) {
@@ -169,10 +210,18 @@ export default class SalaryCalculator extends LightningElement {
         this.isComparing = !this.isComparing;
     }
 
+    handleChoice(event) {
+        const { id } = event.currentTarget.dataset;
+        this.selectedIds = this.selectedIds.includes(id)
+            ? this.selectedIds.filter((selected) => selected !== id)
+            : [...this.selectedIds, id];
+    }
+
     handleReset() {
         this.salary = 0;
         this.otherSalary = 0;
         this.isComparing = false;
+        this.selectedIds = [];
         this.loadError = undefined;
     }
 

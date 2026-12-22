@@ -130,6 +130,22 @@
                     </template>
                 </div>
             </section>
+
+            <section lwc:if={trends} class="card trend">
+                <div class="card-header">
+                    <h2 class="card-title">Applications per month</h2>
+                    <p class="card-note">By application date, or date added if not applied yet</p>
+                </div>
+                <ol class="months">
+                    <template for:each={months} for:item="month">
+                        <li key={month.key} class="month" title={month.title}>
+                            <span class="month-count">{month.count}</span>
+                            <div class="column-track"><div class="column-fill" style={month.style}></div></div>
+                            <span class="month-label">{month.label}</span>
+                        </li>
+                    </template>
+                </ol>
+            </section>
         </template>
     </div>
 </template>

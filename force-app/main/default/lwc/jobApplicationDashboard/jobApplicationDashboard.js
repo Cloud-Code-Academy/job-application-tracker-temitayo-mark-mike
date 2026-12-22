@@ -70,13 +70,14 @@ export default class JobApplicationDashboard extends NavigationMixin(LightningEl
     }
 
     get metrics() {
-        const { activeApplications, averageSalary, minSalary, maxSalary, interviewsScheduled } = this.stats;
+        const { activeApplications, submittedApplications, averageSalary, minSalary, maxSalary, interviewsScheduled } =
+            this.stats;
         return [
             { label: 'Applications', value: this.total, note: `${activeApplications} active` },
             {
                 label: 'Interview rate',
-                value: formatPercent((interviewsScheduled / this.total) * 100),
-                note: `${interviewsScheduled} of ${this.total} reached interviews`
+                value: formatPercent(submittedApplications ? (interviewsScheduled / submittedApplications) * 100 : 0),
+                note: `${interviewsScheduled} of ${submittedApplications} submitted`
             },
             {
                 label: 'Average salary',

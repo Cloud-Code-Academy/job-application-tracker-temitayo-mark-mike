@@ -2,10 +2,19 @@ import { createElement } from 'lwc';
 import ApplicationAnalyticsDashboard from 'c/applicationAnalyticsDashboard';
 import { updateRecord } from 'lightning/uiRecordApi';
 import { refreshApex } from '@salesforce/apex';
+import getApplicationTrends from '@salesforce/apex/ApplicationAnalyticsService.getApplicationTrends';
 import getApplicationAnalytics from '@salesforce/apex/ApplicationAnalyticsService.getApplicationAnalytics';
 
 jest.mock(
     '@salesforce/apex/ApplicationAnalyticsService.getApplicationAnalytics',
+    () => {
+        const { createApexTestWireAdapter } = require('@salesforce/sfdx-lwc-jest');
+        return { default: createApexTestWireAdapter(jest.fn()) };
+    },
+    { virtual: true }
+);
+jest.mock(
+    '@salesforce/apex/ApplicationAnalyticsService.getApplicationTrends',
     () => {
         const { createApexTestWireAdapter } = require('@salesforce/sfdx-lwc-jest');
         return { default: createApexTestWireAdapter(jest.fn()) };
@@ -18,6 +27,7 @@ const stage = (name, applications = []) => ({ name, count: applications.length, 
 const DATA = {
     totalApplications: 2,
     activeApplications: 2,
+    submittedApplications: 2,
     interviewRate: 33.33333333,
     successRate: 0,
     averageSalary: 100000,
@@ -78,7 +88,7 @@ describe('c-application-analytics-dashboard', () => {
         drag(column(element, 'Negotiating'), 'drop');
         await flush();
         expect(updateRecord).toHaveBeenCalledWith({ fields: { Id: 'a2', Status__c: 'Negotiating' } });
-        expect(refreshApex).toHaveBeenCalledTimes(1);
+        expect(refreshApex).toHaveBeenCalledTimes(2);
     });
 
     it('refuses a drop that breaks the status rules', async () => {
@@ -103,6 +113,15 @@ describe('c-application-analytics-dashboard', () => {
         expect(updateRecord).toHaveBeenCalledWith({ fields: { Id: 'a1', Status__c: 'Interviewing' } });
         expect(toast.mock.calls[0][0].detail).toMatchObject({ variant: 'error', message: 'Invalid status change.' });
         expect(card(element, 'a1').className).toBe('job');
+    });
+
+    it('charts six months, including empty ones, and ignores older data', async () => {
+        const element = await create();
+        expect(element.shadowRoot.querySelector('.months')).toBeNull();
+        getApplicationTrends.emit([{ month: '2001-01', count: 9 }]);
+        await flush();
+        const counts = [...element.shadowRoot.querySelectorAll('.month-count')].map((item) => item.textContent);
+        expect(counts).toEqual(['0', '0', '0', '0', '0', '0']);
     });
 
     it('filters the board by search', async () => {

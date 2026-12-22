@@ -24,7 +24,7 @@
             <lightning-input
                 class="salary"
                 type="number"
-                label={salaryLabel}
+                label="Annual salary"
                 value={salaryValue}
                 formatter="currency"
                 step="any"
@@ -36,7 +36,7 @@
                 lwc:if={isComparing}
                 class="other-salary"
                 type="number"
-                label="Offer B: annual salary"
+                label="Other offer: annual salary"
                 value={otherSalaryValue}
                 formatter="currency"
                 step="any"
@@ -52,30 +52,6 @@
         <div lwc:if={showPrompt} class="card empty">
             <p>Enter a salary to see your take-home pay.</p>
         </div>
-
-        <section lwc:if={showComparison} class="card comparison">
-            <h2 class="card-title">{comparisonSummary}</h2>
-            <table>
-                <thead>
-                    <tr>
-                        <th scope="col"><span class="slds-assistive-text">Measure</span></th>
-                        <th scope="col">Offer A</th>
-                        <th scope="col">Offer B</th>
-                        <th scope="col">B vs. A</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <template for:each={comparison} for:item="row">
-                        <tr key={row.label}>
-                            <th scope="row">{row.label}</th>
-                            <td>{row.a}</td>
-                            <td>{row.b}</td>
-                            <td>{row.difference}</td>
-                        </tr>
-                    </template>
-                </tbody>
-            </table>
-        </section>
 
         <div lwc:if={hasResult} class="two-column">
             <section class="card">
@@ -119,6 +95,55 @@
                 </table>
             </section>
         </div>
+
+        <section lwc:if={showComparisonCard} class="card comparison">
+            <h2 class="card-title">Compare take-home pay</h2>
+            <template lwc:if={hasChoices}>
+                <p class="card-note">Pick up to 4 of your open applications.</p>
+                <div class="choices" role="group" aria-label="Applications to compare">
+                    <template for:each={choices} for:item="choice">
+                        <button
+                            key={choice.id}
+                            type="button"
+                            class={choice.className}
+                            aria-pressed={choice.pressed}
+                            disabled={choice.disabled}
+                            data-id={choice.id}
+                            onclick={handleChoice}
+                        >
+                            {choice.label}
+                        </button>
+                    </template>
+                </div>
+            </template>
+            <div lwc:if={showComparison} class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Offer</th>
+                            <th scope="col">Salary</th>
+                            <th scope="col">Take-home per year</th>
+                            <th scope="col">Take-home per month</th>
+                            <th scope="col">Compared with the highest</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <template for:each={comparison} for:item="offer">
+                            <tr key={offer.id}>
+                                <th scope="row">
+                                    <span class="offer-name">{offer.name}</span>
+                                    <span lwc:if={offer.detail} class="row-detail">{offer.detail}</span>
+                                </th>
+                                <td>{offer.salary}</td>
+                                <td>{offer.year}</td>
+                                <td>{offer.month}</td>
+                                <td>{offer.gap}</td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+        </section>
 
         <p class="card-note">{ratesNote}</p>
     </div>

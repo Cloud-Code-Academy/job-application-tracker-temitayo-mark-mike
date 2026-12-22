@@ -38,6 +38,7 @@ jest.mock('@salesforce/apex', () => ({ refreshApex: jest.fn(() => Promise.resolv
 const STATS = {
     totalApplications: 4,
     activeApplications: 3,
+    submittedApplications: 2,
     interviewsScheduled: 1,
     averageSalary: 100000,
     minSalary: 90000,
@@ -74,7 +75,7 @@ describe('c-job-application-dashboard', () => {
 
     it('shows metrics and recent applications', async () => {
         const element = await create();
-        expect(element.shadowRoot.querySelector('.stats').textContent).toContain('25%');
+        expect(element.shadowRoot.querySelector('.stats').textContent).toContain('50%');
         expect(element.shadowRoot.querySelector('.row-detail').textContent).toBe('Developer · Applied Mar 1, 2026');
     });
 
