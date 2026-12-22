@@ -82,11 +82,11 @@ public inherited sharing class InterviewFeedbackMonitoringScheduler implements S
             stats.put('totalCompetencyRatings', [SELECT COUNT() FROM Competency_Rating__c]);
             
             // Active users in last 30 days
-            Integer activeUsers = [
-                SELECT COUNT(DISTINCT CreatedById)
+            Integer activeUsers = (Integer) [
+                SELECT COUNT_DISTINCT(CreatedById) userCount
                 FROM Interview_Feedback__c
                 WHERE CreatedDate = LAST_N_DAYS:30
-            ][0].expr0;
+            ][0].get('userCount');
             stats.put('activeUsersLast30Days', activeUsers);
             
             // Average ratings
@@ -105,7 +105,7 @@ public inherited sharing class InterviewFeedbackMonitoringScheduler implements S
             for (String metric : stats.keySet()) {
                 System.debug(metric + ': ' + stats.get(metric));
             }
-            System.debug('averageRatingLast30Days: ' + (averageRating != null ? averageRating.setScale(2) : 'N/A'));
+            System.debug('averageRatingLast30Days: ' + (averageRating != null ? String.valueOf(averageRating.setScale(2)) : 'N/A'));
             System.debug('=== End Usage Statistics ===');
             
             // Send weekly summary email (if it's Monday)
@@ -183,7 +183,7 @@ public inherited sharing class InterviewFeedbackMonitoringScheduler implements S
             emailBody += '- New feedback records (last 7 days): ' + stats.get('feedbackLast7Days') + '\n';
             emailBody += '- New feedback records (last 30 days): ' + stats.get('feedbackLast30Days') + '\n';
             emailBody += '- Active users (last 30 days): ' + stats.get('activeUsersLast30Days') + '\n';
-            emailBody += '- Average rating (last 30 days): ' + (averageRating != null ? averageRating.setScale(2) : 'N/A') + '\n\n';
+            emailBody += '- Average rating (last 30 days): ' + (averageRating != null ? String.valueOf(averageRating.setScale(2)) : 'N/A') + '\n\n';
             
             emailBody += 'System Totals:\n';
             emailBody += '- Total feedback records: ' + stats.get('totalFeedbackRecords') + '\n';

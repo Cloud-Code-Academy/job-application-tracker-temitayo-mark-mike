@@ -650,39 +650,6 @@
     }
 }
 
-/* Dark Mode Support */
-@media (prefers-color-scheme: dark) {
-    .mobile-feedback-container {
-        background: #16181d;
-    }
-    
-    .mobile-header,
-    .mobile-footer,
-    .rating-section,
-    .competency-ratings,
-    .quick-feedback-section,
-    .voice-memo-section,
-    .photo-section,
-    .location-section,
-    .review-section {
-        background: #1a1d23;
-        border-color: #444;
-    }
-    
-    .mobile-toast,
-    .loading-content {
-        background: #1a1d23;
-        color: #ffffff;
-    }
-    
-    .slider-track {
-        background: #444;
-    }
-    
-    .touch-slider::-webkit-slider-track {
-        background: #444;
-    }
-}
 
 /* High Contrast Mode */
 @media (prefers-contrast: high) {

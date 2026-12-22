@@ -7,7 +7,7 @@ public inherited sharing class JobApplicationEnrichmentQueue implements Queueabl
     
     // Configuration
     private List<Id> jobApplicationIds;
-    private EnrichmentType enrichmentType;
+    private EnrichmentType operation;
     private Integer maxRetries;
     private Integer currentRetry;
     private Map<String, Object> enrichmentConfig;
@@ -49,18 +49,18 @@ public inherited sharing class JobApplicationEnrichmentQueue implements Queueabl
     /**
      * @description Constructor for enrichment queue
      * @param jobApplicationIds List of Job Application IDs to process
-     * @param enrichmentType Type of enrichment to perform
+     * @param operation Type of enrichment to perform
      * @param maxRetries Maximum number of retries for failed operations
      * @param enrichmentConfig Additional configuration parameters
      */
     public JobApplicationEnrichmentQueue(
         List<Id> jobApplicationIds,
-        EnrichmentType enrichmentType,
+        EnrichmentType operation,
         Integer maxRetries,
         Map<String, Object> enrichmentConfig
     ) {
         this.jobApplicationIds = jobApplicationIds != null ? jobApplicationIds : new List<Id>();
-        this.enrichmentType = enrichmentType != null ? enrichmentType : EnrichmentType.FULL_ENRICHMENT;
+        this.operation = operation != null ? operation : EnrichmentType.FULL_ENRICHMENT;
         this.maxRetries = maxRetries != null ? maxRetries : 3;
         this.currentRetry = 0;
         this.enrichmentConfig = enrichmentConfig != null ? enrichmentConfig : new Map<String, Object>();
@@ -71,10 +71,10 @@ public inherited sharing class JobApplicationEnrichmentQueue implements Queueabl
     /**
      * @description Simplified constructor
      * @param jobApplicationIds List of Job Application IDs to process
-     * @param enrichmentType Type of enrichment to perform
+     * @param operation Type of enrichment to perform
      */
-    public JobApplicationEnrichmentQueue(List<Id> jobApplicationIds, EnrichmentType enrichmentType) {
-        this(jobApplicationIds, enrichmentType, 3, new Map<String, Object>());
+    public JobApplicationEnrichmentQueue(List<Id> jobApplicationIds, EnrichmentType operation) {
+        this(jobApplicationIds, operation, 3, new Map<String, Object>());
     }
     
     /**
@@ -83,11 +83,11 @@ public inherited sharing class JobApplicationEnrichmentQueue implements Queueabl
      */
     public void execute(QueueableContext context) {
         System.debug('JobApplicationEnrichmentQueue executing with ' + jobApplicationIds.size() + 
-                    ' records, type: ' + enrichmentType + ', retry: ' + currentRetry);
+                    ' records, type: ' + operation + ', retry: ' + currentRetry);
         
         try {
             // Process the enrichment based on type
-            switch on enrichmentType {
+            switch on operation {
                 when COMPANY_DATA {
                     processCompanyDataEnrichment();
                 }
@@ -288,7 +288,7 @@ public inherited sharing class JobApplicationEnrichmentQueue implements Queueabl
         
         System.debug('=== ENRICHMENT QUEUE COMPLETION ===');
         System.debug('Job ID: ' + context.getJobId());
-        System.debug('Enrichment Type: ' + enrichmentType);
+        System.debug('Enrichment Type: ' + operation);
         System.debug('Total Records: ' + jobApplicationIds.size());
         System.debug('Successful: ' + successCount);
         System.debug('Failed: ' + failureCount);
@@ -358,7 +358,7 @@ public inherited sharing class JobApplicationEnrichmentQueue implements Queueabl
      */
     private void chainNextEnrichmentType(QueueableContext context) {
         // Example: After company enrichment, chain salary enrichment
-        if (enrichmentType == EnrichmentType.COMPANY_DATA) {
+        if (operation == EnrichmentType.COMPANY_DATA) {
             try {
                 JobApplicationEnrichmentQueue nextQueue = new JobApplicationEnrichmentQueue(
                     jobApplicationIds,
@@ -540,7 +540,7 @@ public inherited sharing class JobApplicationEnrichmentQueue implements Queueabl
     ) {
         System.debug('=== ENRICHMENT COMPLETION NOTIFICATION ===');
         System.debug('Job ID: ' + context.getJobId());
-        System.debug('Type: ' + enrichmentType);
+        System.debug('Type: ' + operation);
         System.debug('Success: ' + successCount + ', Failed: ' + failureCount);
         System.debug('Processing Time: ' + processingTime + 'ms');
         

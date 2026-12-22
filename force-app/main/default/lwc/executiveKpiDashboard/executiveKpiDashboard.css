@@ -401,34 +401,6 @@
     }
 }
 
-/* Dark mode support */
-@media (prefers-color-scheme: dark) {
-    .executive-dashboard-card {
-        background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
-    }
-    
-    .kpi-card,
-    .funnel-container,
-    .insights-container,
-    .forecast-container,
-    .performance-container {
-        background: #1e293b;
-        border-color: #334155;
-        color: #e2e8f0;
-    }
-    
-    .kpi-value,
-    .stage-count,
-    .forecast-value,
-    .performance-value {
-        color: #e2e8f0;
-    }
-    
-    .forecast-metric,
-    .performance-item {
-        background: linear-gradient(135deg, #334155 0%, #475569 100%);
-    }
-}
 
 /* Print styles */
 @media print {

@@ -523,37 +523,6 @@
     }
 }
 
-/* Dark mode support */
-@media (prefers-color-scheme: dark) {
-    .deployment-dashboard-card {
-        background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
-    }
-    
-    .health-card,
-    .feature-item,
-    .test-results-container,
-    .validation-container,
-    .specs-container,
-    .stats-container,
-    .summary-container {
-        background: #1e293b;
-        border-color: #334155;
-        color: #e2e8f0;
-    }
-    
-    .health-value,
-    .stat-value {
-        color: #e2e8f0;
-    }
-    
-    .test-category,
-    .validation-item,
-    .spec-item,
-    .stat-metric,
-    .summary-stat {
-        background: linear-gradient(135deg, #334155 0%, #475569 100%);
-    }
-}
 
 /* Print styles */
 @media print {

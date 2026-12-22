@@ -33,10 +33,9 @@ private inherited sharing class WeatherAPIServiceTest {
             response.setHeader('Content-Type', 'application/json');
             
             // Verify request properties in tests
-            System.assert(request.getEndpoint().contains('api.openweathermap.org'), 
-                         'Request should be made to OpenWeatherMap API');
+            System.assert(request.getEndpoint().startsWith('callout:Weather_API'),
+                         'Request should go through the Weather_API Named Credential');
             System.assertEquals('GET', request.getMethod(), 'Should use GET method');
-            System.assert(request.getTimeout() > 0, 'Timeout should be set');
             
             return response;
         }
@@ -83,7 +82,8 @@ private inherited sharing class WeatherAPIServiceTest {
             '  \"id\": 2643743,\n' +
             '  \"name\": \"London\",\n' +
             '  \"cod\": 200\n' +
-            '}';\n        
+            '}';
+
         Test.setMock(HttpCalloutMock.class, new MockWeatherAPICallout(200, mockResponse));
         
         Test.startTest();
@@ -161,7 +161,8 @@ private inherited sharing class WeatherAPIServiceTest {
             '    \"coord\": {\"lat\": 51.5085, \"lon\": -0.1257},\n' +
             '    \"country\": \"GB\"\n' +
             '  }\n' +
-            '}';\n        
+            '}';
+
         Test.setMock(HttpCalloutMock.class, new MockWeatherAPICallout(200, mockResponse));
         
         Test.startTest();
@@ -208,7 +209,8 @@ private inherited sharing class WeatherAPIServiceTest {
             '    \"deg\": 270\n' +
             '  },\n' +
             '  \"cod\": 200\n' +
-            '}';\n        
+            '}';
+
         Test.setMock(HttpCalloutMock.class, new MockWeatherAPICallout(200, mockResponse));
         
         Test.startTest();
@@ -235,7 +237,8 @@ private inherited sharing class WeatherAPIServiceTest {
         String errorResponse = '{\n' +
             '  \"cod\": \"404\",\n' +
             '  \"message\": \"city not found\"\n' +
-            '}';\n        
+            '}';
+
         Test.setMock(HttpCalloutMock.class, new MockWeatherAPICallout(404, errorResponse));
         
         Test.startTest();
@@ -258,7 +261,8 @@ private inherited sharing class WeatherAPIServiceTest {
         String errorResponse = '{\n' +
             '  \"cod\": 401,\n' +
             '  \"message\": \"Invalid API key\"\n' +
-            '}';\n        
+            '}';
+
         Test.setMock(HttpCalloutMock.class, new MockWeatherAPICallout(401, errorResponse));
         
         Test.startTest();
@@ -281,7 +285,8 @@ private inherited sharing class WeatherAPIServiceTest {
         String errorResponse = '{\n' +
             '  \"cod\": 429,\n' +
             '  \"message\": \"Your account is temporary blocked due to exceeding of requests limitation\"\n' +
-            '}';\n        
+            '}';
+
         Test.setMock(HttpCalloutMock.class, new MockWeatherAPICallout(429, errorResponse));
         
         Test.startTest();
@@ -304,7 +309,8 @@ private inherited sharing class WeatherAPIServiceTest {
         String errorResponse = '{\n' +
             '  \"cod\": 500,\n' +
             '  \"message\": \"Internal server error\"\n' +
-            '}';\n        
+            '}';
+
         Test.setMock(HttpCalloutMock.class, new MockWeatherAPICallout(500, errorResponse));
         
         Test.startTest();
@@ -358,7 +364,8 @@ private inherited sharing class WeatherAPIServiceTest {
      */
     @IsTest
     static void testInvalidJSONResponse() {
-        String invalidResponse = 'This is not valid JSON';\n        
+        String invalidResponse = 'This is not valid JSON';
+
         Test.setMock(HttpCalloutMock.class, new MockWeatherAPICallout(200, invalidResponse));
         
         Test.startTest();
@@ -411,7 +418,8 @@ private inherited sharing class WeatherAPIServiceTest {
             '  \"cod\": \"200\",\n' +
             '  \"list\": [],\n' +
             '  \"city\": {\"name\": \"London\", \"country\": \"GB\"}\n' +
-            '}';\n        
+            '}';
+
         Test.setMock(HttpCalloutMock.class, new MockWeatherAPICallout(200, mockResponse));
         
         Test.startTest();

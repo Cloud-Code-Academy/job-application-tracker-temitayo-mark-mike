@@ -60,7 +60,7 @@
                 <div class="form-row two-col">
                     <div class="form-field">
                         <lightning-input
-                            type="datetime-local"
+                            type="datetime"
                             label="Start Date & Time"
                             value={startDateTime}
                             onchange={handleStartDateTimeChange}
@@ -69,7 +69,7 @@
                     </div>
                     <div class="form-field">
                         <lightning-input
-                            type="datetime-local"
+                            type="datetime"
                             label="End Date & Time"
                             value={endDateTime}
                             onchange={handleEndDateTimeChange}
@@ -107,8 +107,7 @@
                             label="Interview Notes"
                             value={description}
                             onchange={handleDescriptionChange}
-                            placeholder="Add any notes, preparation items, or special instructions..."
-                            rows="3">
+                            placeholder="Add any notes, preparation items, or special instructions...">
                         </lightning-textarea>
                     </div>
                 </div>
@@ -116,7 +115,7 @@
 
             <!-- Validation Messages -->
             <template if:true={validationMessages.length}>
-                <div class="validation-list">
+                <div class="validation-list" role="status">
                     <template for:each={validationMessages} for:item="message">
                         <div key={message.id} class={message.cssClass}>
                             <span class="slds-assistive-text">{message.type}</span>
@@ -134,13 +133,13 @@
                 </h2>
                 <div class="suggestions-grid">
                     <template for:each={timeSuggestions} for:item="suggestion">
-                        <div key={suggestion.id} class="suggestion-chip"
+                        <button key={suggestion.id} type="button" class="suggestion-chip"
                              onclick={handleTimeSuggestionClick}
                              data-start={suggestion.startDateTime}
                              data-end={suggestion.endDateTime}>
                             <lightning-icon icon-name="utility:clock" size="xx-small"></lightning-icon>
                             <span>{suggestion.label}</span>
-                        </div>
+                        </button>
                     </template>
                 </div>
             </div>
@@ -190,16 +189,16 @@
             <!-- Interview Calendar Timeline -->
             <div class="calendar-section">
                 <div class="calendar-tabs">
-                    <div class={upcomingTabClass} data-tab="upcoming" onclick={handleCalendarTabClick}>
+                    <button type="button" class={upcomingTabClass} aria-pressed={showUpcomingTab} data-tab="upcoming" onclick={handleCalendarTabClick}>
                         <lightning-icon icon-name="utility:date_input" size="xx-small"></lightning-icon>
                         Upcoming
                         <span class="tab-badge">{upcomingCount}</span>
-                    </div>
-                    <div class={pastTabClass} data-tab="past" onclick={handleCalendarTabClick}>
+                    </button>
+                    <button type="button" class={pastTabClass} aria-pressed={showPastTab} data-tab="past" onclick={handleCalendarTabClick}>
                         <lightning-icon icon-name="utility:clock" size="xx-small"></lightning-icon>
                         Past (30 days)
                         <span class="tab-badge">{pastCount}</span>
-                    </div>
+                    </button>
                 </div>
 
                 <!-- Upcoming Interviews -->
@@ -215,7 +214,7 @@
                                     <div class="event-details-col">
                                         <span class="event-subject">{interview.subject}</span>
                                         <span class="event-location">
-                                            <lightning-icon icon-name="utility:location" size="xx-small"></lightning-icon>
+                                            <lightning-icon icon-name="utility:checkin" size="xx-small"></lightning-icon>
                                             {interview.location}
                                         </span>
                                     </div>
@@ -248,7 +247,7 @@
                                     <div class="event-details-col">
                                         <span class="event-subject">{interview.subject}</span>
                                         <span class="event-location">
-                                            <lightning-icon icon-name="utility:location" size="xx-small"></lightning-icon>
+                                            <lightning-icon icon-name="utility:checkin" size="xx-small"></lightning-icon>
                                             {interview.location}
                                         </span>
                                     </div>

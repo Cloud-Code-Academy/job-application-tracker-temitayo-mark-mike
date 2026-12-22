@@ -285,10 +285,10 @@ public with sharing class InterviewAnalyticsService {
         }
         
         // Generate comparisons
-        benchmark.comparisons = new List<BenchmarkComparison.TypeComparison>();
+        benchmark.comparisons = new List<TypeComparison>();
         
         for (String type : userPerformance.keySet()) {
-            BenchmarkComparison.TypeComparison comparison = new BenchmarkComparison.TypeComparison();
+            TypeComparison comparison = new TypeComparison();
             comparison.interviewType = type;
             
             // Calculate user average
@@ -367,10 +367,10 @@ public with sharing class InterviewAnalyticsService {
             ((Decimal)successfulInterviews / totalInterviews * 100).setScale(1) : 0;
         
         // Calculate type-specific success probabilities
-        prediction.typeSuccessProbabilities = new List<PredictiveAnalytics.TypeProbability>();
+        prediction.typeSuccessProbabilities = new List<TypeProbability>();
         
         for (String type : typeTotalCount.keySet()) {
-            PredictiveAnalytics.TypeProbability typeProb = new PredictiveAnalytics.TypeProbability();
+            TypeProbability typeProb = new TypeProbability();
             typeProb.interviewType = type;
             typeProb.successProbability = typeSuccessCount.containsKey(type) ? 
                 ((Decimal)typeSuccessCount.get(type) / typeTotalCount.get(type) * 100).setScale(1) : 0;
@@ -409,7 +409,7 @@ public with sharing class InterviewAnalyticsService {
         
         // Benchmark insights
         if (report.benchmarkComparison.comparisons != null) {
-            for (BenchmarkComparison.TypeComparison comp : report.benchmarkComparison.comparisons) {
+            for (TypeComparison comp : report.benchmarkComparison.comparisons) {
                 if (comp.performanceLevel == 'Excellent') {
                     insights.add(comp.interviewType + ' interviews: Excellent performance, ' + 
                                comp.difference + ' points above industry average');
@@ -543,25 +543,26 @@ public with sharing class InterviewAnalyticsService {
     
     public class BenchmarkComparison {
         public List<TypeComparison> comparisons;
-        
-        public class TypeComparison {
-            public String interviewType;
-            public Decimal userAverage;
-            public Decimal industryBenchmark;
-            public Decimal difference;
-            public String performanceLevel;
-        }
+    }
+
+    // Apex allows only one level of inner class, so these sit beside their containers
+    public class TypeComparison {
+        public String interviewType;
+        public Decimal userAverage;
+        public Decimal industryBenchmark;
+        public Decimal difference;
+        public String performanceLevel;
     }
     
     public class PredictiveAnalytics {
         public Decimal overallSuccessProbability;
         public List<TypeProbability> typeSuccessProbabilities;
         public List<String> successFactors;
-        
-        public class TypeProbability {
-            public String interviewType;
-            public Decimal successProbability;
-            public Integer sampleSize;
-        }
+    }
+
+    public class TypeProbability {
+        public String interviewType;
+        public Decimal successProbability;
+        public Integer sampleSize;
     }
 }

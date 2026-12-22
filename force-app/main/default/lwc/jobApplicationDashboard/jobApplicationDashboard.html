@@ -12,8 +12,8 @@
                 </lightning-button>
                 <lightning-button
                     variant="neutral"
-                    label={showDetailedView ? "Simple View" : "Detailed View"}
-                    icon-name={showDetailedView ? "utility:collapse" : "utility:expand"}
+                    label={detailedViewLabel}
+                    icon-name={detailedViewIcon}
                     onclick={handleToggleDetailedView}
                     aria-pressed={showDetailedView}>
                 </lightning-button>
@@ -25,7 +25,7 @@
             <!-- Current Record Info -->
             <div if:true={currentRecord} class="current-record-banner slds-m-bottom_medium" role="region" aria-label="Current application details">
                 <div class="slds-grid slds-wrap slds-gutters">
-                    <div class="slds-col slds-size_1-of-1 slds-medium-size_2-of-3">
+                    <div class="slds-col slds-size_1-of-1">
                         <h3 class="slds-text-heading_small slds-m-bottom_x-small">
                             Current Application
                         </h3>
@@ -46,20 +46,19 @@
                             </div>
                         </div>
                     </div>
-                    <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-3">
-                        <div class="timeframe-selector">
-                            <lightning-combobox
-                                name="timeframe"
-                                label="Timeframe"
-                                value={selectedTimeframe}
-                                placeholder="Select timeframe..."
-                                options={timeframeOptions}
-                                onchange={handleTimeframeChange}
-                                variant="label-inline">
-                            </lightning-combobox>
-                        </div>
-                    </div>
                 </div>
+            </div>
+
+            <!-- Timeframe -->
+            <div class="slds-m-bottom_medium">
+                <lightning-combobox
+                    name="timeframe"
+                    label="Timeframe"
+                    value={selectedTimeframe}
+                    options={timeframeOptions}
+                    onchange={handleTimeframeChange}
+                    variant="label-inline">
+                </lightning-combobox>
             </div>
 
             <!-- Loading State -->
@@ -79,8 +78,8 @@
             </div>
 
             <!-- No Data State -->
-            <div if:false={hasData} class="no-data-container slds-text-align_center slds-m-vertical_large">
-                <div class="no-data-icon">📈</div>
+            <div if:true={showNoData} class="no-data-container slds-text-align_center slds-m-vertical_large">
+                <div class="no-data-icon"><lightning-icon icon-name="utility:chart" size="large"></lightning-icon></div>
                 <h3 class="slds-text-heading_medium slds-m-bottom_small">No Data Available</h3>
                 <p class="slds-text-body_regular slds-text-color_weak">
                     {noDataMessage}
@@ -94,28 +93,28 @@
                 <div class="slds-grid slds-wrap slds-gutters slds-m-bottom_large" role="region" aria-label="Key metrics" aria-live="polite">
                     <div class="slds-col slds-size_1-of-2 slds-medium-size_1-of-4">
                         <div class="metric-card total-applications">
-                            <div class="metric-icon" aria-hidden="true">📋</div>
+                            <div class="metric-icon"><lightning-icon icon-name="utility:layers" size="small"></lightning-icon></div>
                             <div class="metric-value">{totalApplications}</div>
                             <div class="metric-label">Total Applications</div>
                         </div>
                     </div>
                     <div class="slds-col slds-size_1-of-2 slds-medium-size_1-of-4">
                         <div class="metric-card average-salary">
-                            <div class="metric-icon" aria-hidden="true">💰</div>
+                            <div class="metric-icon"><lightning-icon icon-name="utility:moneybag" size="small"></lightning-icon></div>
                             <div class="metric-value">{averageSalary}</div>
                             <div class="metric-label">Average Salary</div>
                         </div>
                     </div>
                     <div class="slds-col slds-size_1-of-2 slds-medium-size_1-of-4">
-                        <div class="metric-card response-rate">
-                            <div class="metric-icon" aria-hidden="true">📞</div>
-                            <div class="metric-value">{responseRate}%</div>
-                            <div class="metric-label">Response Rate</div>
+                        <div class="metric-card success-rate">
+                            <div class="metric-icon"><lightning-icon icon-name="utility:success" size="small"></lightning-icon></div>
+                            <div class="metric-value">{successRate}%</div>
+                            <div class="metric-label">Success Rate</div>
                         </div>
                     </div>
                     <div class="slds-col slds-size_1-of-2 slds-medium-size_1-of-4">
                         <div class="metric-card interview-rate">
-                            <div class="metric-icon" aria-hidden="true">🎤</div>
+                            <div class="metric-icon"><lightning-icon icon-name="utility:people" size="small"></lightning-icon></div>
                             <div class="metric-value">{interviewRate}%</div>
                             <div class="metric-label">Interview Rate</div>
                         </div>
@@ -128,7 +127,7 @@
                     <!-- Status Breakdown -->
                     <div class="slds-m-bottom_large">
                         <h3 class="slds-text-heading_small slds-m-bottom_medium">
-                            📊 Application Status Breakdown
+                            Application Status Breakdown
                         </h3>
                         <div class="slds-grid slds-wrap slds-gutters">
                             <template for:each={statusBreakdown} for:item="statusItem">
@@ -153,7 +152,7 @@
                         <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-2">
                             <div class="insight-card">
                                 <h4 class="slds-text-heading_small slds-m-bottom_small">
-                                    💵 Salary Range
+                                    Salary Range
                                 </h4>
                                 <div class="insight-value">{salaryRange}</div>
                                 <div class="insight-description">
@@ -164,7 +163,7 @@
                         <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-2">
                             <div class="insight-card">
                                 <h4 class="slds-text-heading_small slds-m-bottom_small">
-                                    🏢 Top Companies
+                                    Top Companies
                                 </h4>
                                 <div class="top-companies-list">
                                     <template for:each={topCompanies} for:item="company">
@@ -182,7 +181,7 @@
                 <!-- Recent Applications -->
                 <div class="slds-m-bottom_medium">
                     <h3 class="slds-text-heading_small slds-m-bottom_medium">
-                        🕒 Recent Applications
+                        Recent Applications
                     </h3>
                     <div class="recent-applications-container" role="list" aria-label="Recent job applications">
                         <template for:each={recentApplications} for:item="app">

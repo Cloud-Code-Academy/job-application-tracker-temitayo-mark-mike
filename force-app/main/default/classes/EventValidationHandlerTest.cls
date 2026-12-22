@@ -141,11 +141,6 @@ public inherited sharing class EventValidationHandlerTest {
     static void testValidEventCreation() {
         Date tomorrow = getNextBusinessDay();
         
-        // Skip weekend
-        while (tomorrow.toStartOfWeek().daysBetween(tomorrow) >= 5) {
-            tomorrow = tomorrow.addDays(1);
-        }
-        
         Event validEvent = new Event(
             Subject = 'Valid Interview',
             StartDateTime = Datetime.newInstance(tomorrow, Time.newInstance(10, 0, 0, 0)),
@@ -167,11 +162,6 @@ public inherited sharing class EventValidationHandlerTest {
     @isTest
     static void testEventUpdateValidation() {
         Date tomorrow = getNextBusinessDay();
-        
-        // Skip weekend
-        while (tomorrow.toStartOfWeek().daysBetween(tomorrow) >= 5) {
-            tomorrow = tomorrow.addDays(1);
-        }
         
         // Create valid event
         Event validEvent = new Event(
@@ -204,11 +194,6 @@ public inherited sharing class EventValidationHandlerTest {
     static void testBulkEventProcessing() {
         List<Event> events = new List<Event>();
         Date tomorrow = getNextBusinessDay();
-        
-        // Skip weekend
-        while (tomorrow.toStartOfWeek().daysBetween(tomorrow) >= 5) {
-            tomorrow = tomorrow.addDays(1);
-        }
         
         // Create multiple valid events (skip weekends)
         Integer daysAdded = 0;
@@ -338,5 +323,85 @@ public inherited sharing class EventValidationHandlerTest {
         }
         
         return testDate;
+    }
+    
+    /**
+     * @description Two overlapping events saved together should not both succeed
+     */
+    @isTest
+    static void testOverlapWithinSameSave() {
+        Date weekday = getNextWeekday();
+        List<Event> events = new List<Event>{
+            createEvent('First', weekday, 10, 0, 11, 0),
+            createEvent('Second', weekday, 10, 30, 11, 30),
+            createEvent('Third', weekday, 13, 0, 14, 0)
+        };
+        
+        Test.startTest();
+        List<Database.SaveResult> results = Database.insert(events, false);
+        Test.stopTest();
+        
+        System.assert(results[0].isSuccess(), 'The first event should be saved');
+        System.assert(!results[1].isSuccess(), 'The overlapping event should be rejected');
+        System.assert(results[2].isSuccess(), 'The separate event should be saved');
+    }
+    
+    /**
+     * @description Business hours end at 6:00 PM exactly
+     */
+    @isTest
+    static void testClosingTimeBoundary() {
+        Date weekday = getNextWeekday();
+        
+        Test.startTest();
+        Database.SaveResult endsAtSix = Database.insert(createEvent('On time', weekday, 17, 0, 18, 0), false);
+        Database.SaveResult endsHalfPast = Database.insert(createEvent('Late', weekday, 18, 0, 18, 30), false);
+        Test.stopTest();
+        
+        System.assert(endsAtSix.isSuccess(), 'An event ending at 6:00 PM is within business hours');
+        System.assert(!endsHalfPast.isSuccess(), 'An event ending at 6:30 PM is after hours');
+    }
+    
+    /**
+     * @description The scheduler component asks for real conflicts before saving
+     */
+    @isTest
+    static void testGetConflicts() {
+        Date weekday = getNextWeekday();
+        insert createEvent('Booked', weekday, 10, 0, 11, 0);
+        
+        Test.startTest();
+        List<InterviewCalendarService.InterviewEvent> conflicts = InterviewCalendarService.getConflicts(
+            Datetime.newInstance(weekday, Time.newInstance(10, 30, 0, 0)),
+            Datetime.newInstance(weekday, Time.newInstance(11, 30, 0, 0))
+        );
+        List<InterviewCalendarService.InterviewEvent> afterwards = InterviewCalendarService.getConflicts(
+            Datetime.newInstance(weekday, Time.newInstance(11, 0, 0, 0)),
+            Datetime.newInstance(weekday, Time.newInstance(12, 0, 0, 0))
+        );
+        Test.stopTest();
+        
+        System.assertEquals(1, conflicts.size(), 'The overlapping event should be returned');
+        System.assertEquals('Booked', conflicts[0].subject, 'The conflict should identify the event');
+        System.assertEquals(0, afterwards.size(), 'Back-to-back events do not conflict');
+    }
+    
+    private static Event createEvent(String subject, Date day, Integer startHour, Integer startMinute, Integer endHour, Integer endMinute) {
+        return new Event(
+            Subject = subject,
+            StartDateTime = Datetime.newInstance(day, Time.newInstance(startHour, startMinute, 0, 0)),
+            EndDateTime = Datetime.newInstance(day, Time.newInstance(endHour, endMinute, 0, 0))
+        );
+    }
+    
+    /**
+     * @description First weekday after today, so results do not depend on the day the tests run
+     */
+    private static Date getNextWeekday() {
+        Date day = Date.today().addDays(1);
+        while (Math.mod(Date.newInstance(1900, 1, 1).daysBetween(day), 7) >= 5) { // 1900-01-01 was a Monday
+            day = day.addDays(1);
+        }
+        return day;
     }
 }

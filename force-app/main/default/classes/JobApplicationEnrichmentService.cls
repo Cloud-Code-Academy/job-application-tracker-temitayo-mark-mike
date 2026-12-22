@@ -196,25 +196,29 @@ public inherited sharing class JobApplicationEnrichmentService {
         
         DateTime cutoffTime = DateTime.now().addDays(-days);
         
-        // Query Job Applications with enrichment data
-        List<Job_Application__c> enrichedApps = [
-            SELECT Id, Notes__c, LastModifiedDate
-            FROM Job_Application__c 
+        // Notes__c is a long text area, which SOQL cannot filter on, so match in Apex
+        Integer totalJobApplications = 0;
+        Integer companyDataEnrichments = 0;
+        Integer salaryBenchmarkEnrichments = 0;
+        for (Job_Application__c jobApp : [
+            SELECT Id, Notes__c
+            FROM Job_Application__c
             WHERE LastModifiedDate >= :cutoffTime
-            AND Notes__c LIKE '%COMPANY DATA ENRICHMENT%'
-        ];
+        ]) {
+            totalJobApplications++;
+            String notes = jobApp.Notes__c != null ? jobApp.Notes__c : '';
+            if (notes.contains('COMPANY DATA ENRICHMENT')) {
+                companyDataEnrichments++;
+            }
+            if (notes.contains('SALARY BENCHMARK ANALYSIS')) {
+                salaryBenchmarkEnrichments++;
+            }
+        }
         
-        List<Job_Application__c> salaryEnrichedApps = [
-            SELECT Id, Notes__c, LastModifiedDate
-            FROM Job_Application__c 
-            WHERE LastModifiedDate >= :cutoffTime
-            AND Notes__c LIKE '%SALARY BENCHMARK ANALYSIS%'
-        ];
-        
-        stats.put('totalJobApplications', [SELECT COUNT() FROM Job_Application__c WHERE LastModifiedDate >= :cutoffTime][0].get('expr0'));
-        stats.put('companyDataEnrichments', enrichedApps.size());
-        stats.put('salaryBenchmarkEnrichments', salaryEnrichedApps.size());
-        stats.put('enrichmentRate', calculateEnrichmentRate(enrichedApps.size(), (Integer) stats.get('totalJobApplications')));
+        stats.put('totalJobApplications', totalJobApplications);
+        stats.put('companyDataEnrichments', companyDataEnrichments);
+        stats.put('salaryBenchmarkEnrichments', salaryBenchmarkEnrichments);
+        stats.put('enrichmentRate', calculateEnrichmentRate(companyDataEnrichments, totalJobApplications));
         stats.put('analysisDate', DateTime.now());
         stats.put('analysisPeriodDays', days);
         

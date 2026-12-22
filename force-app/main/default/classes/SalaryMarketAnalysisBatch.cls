@@ -8,7 +8,6 @@ public inherited sharing class SalaryMarketAnalysisBatch implements Database.Bat
     
     // Batch configuration
     private static final Integer BATCH_SIZE = 200;
-    private static final String JOB_NAME = 'Salary Market Analysis';
     
     // Market data simulation (in real implementation, this would come from external APIs)
     private static final Map<String, Map<String, Decimal>> MARKET_DATA = new Map<String, Map<String, Decimal>>{
@@ -122,9 +121,9 @@ public inherited sharing class SalaryMarketAnalysisBatch implements Database.Bat
         
         // Send notification email (in real implementation)
         // sendCompletionNotification(summary);
-        
-        // Schedule next run if needed
-        scheduleNextRun();
+
+        // Recurrence belongs to SalaryMarketAnalysisScheduler.scheduleWeeklyJob().
+        // Scheduling here added another weekly job after every run, doubling them each week.
     }
     
     /**
@@ -228,25 +227,6 @@ public inherited sharing class SalaryMarketAnalysisBatch implements Database.Bat
                 String.join(errors, '\n')
             }
         );
-    }
-    
-    /**
-     * @description Schedules the next run of this batch job
-     */
-    private void scheduleNextRun() {
-        // Schedule to run weekly (in real implementation, make this configurable)
-        String cronExpression = '0 0 6 ? * MON'; // Every Monday at 6 AM
-        
-        try {
-            System.schedule(
-                JOB_NAME + ' - ' + Datetime.now().format('yyyy-MM-dd HH:mm:ss'),
-                cronExpression,
-                new SalaryMarketAnalysisScheduler()
-            );
-            System.debug('Next batch job scheduled successfully');
-        } catch (Exception e) {
-            System.debug(LoggingLevel.ERROR, 'Failed to schedule next batch job: ' + e.getMessage());
-        }
     }
     
     /**

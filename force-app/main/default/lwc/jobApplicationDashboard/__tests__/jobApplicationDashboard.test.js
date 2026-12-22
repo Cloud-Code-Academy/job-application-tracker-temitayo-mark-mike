@@ -1,260 +1,141 @@
-/**
- * @description Jest tests for jobApplicationDashboard LWC
- * Demonstrates Lightning Web Component testing with Jest framework
- * @author Learning Journey - Task 7.3
- * @date 2025-01-08
- */
-
 import { createElement } from 'lwc';
 import JobApplicationDashboard from 'c/jobApplicationDashboard';
-import getApplicationAnalytics from '@salesforce/apex/ApplicationAnalyticsService.getApplicationAnalytics';
-import getApplicationTrends from '@salesforce/apex/ApplicationAnalyticsService.getApplicationTrends';
-import getPerformanceMetrics from '@salesforce/apex/ApplicationAnalyticsService.getPerformanceMetrics';
+import { mockNavigate } from 'lightning/navigation';
+import { refreshApex } from '@salesforce/apex';
+import getJobApplicationStats from '@salesforce/apex/ApplicationAnalyticsService.getJobApplicationStats';
+import getRecentApplications from '@salesforce/apex/ApplicationAnalyticsService.getRecentApplications';
 
-// Mock Apex methods
 jest.mock(
-    '@salesforce/apex/ApplicationAnalyticsService.getApplicationAnalytics',
+    '@salesforce/apex/ApplicationAnalyticsService.getJobApplicationStats',
     () => {
         const { createApexTestWireAdapter } = require('@salesforce/sfdx-lwc-jest');
-        return {
-            default: createApexTestWireAdapter(jest.fn())
+        return { default: createApexTestWireAdapter(jest.fn()) };
+    },
+    { virtual: true }
+);
+jest.mock(
+    '@salesforce/apex/ApplicationAnalyticsService.getRecentApplications',
+    () => {
+        const { createApexTestWireAdapter } = require('@salesforce/sfdx-lwc-jest');
+        return { default: createApexTestWireAdapter(jest.fn()) };
+    },
+    { virtual: true }
+);
+jest.mock('@salesforce/apex', () => ({ refreshApex: jest.fn(() => Promise.resolve()) }), { virtual: true });
+
+jest.mock(
+    'lightning/navigation',
+    () => {
+        const Navigate = Symbol('Navigate');
+        const navigate = jest.fn();
+        const NavigationMixin = (Base) => class extends Base {
+            [Navigate](pageReference) {
+                navigate(pageReference);
+            }
         };
+        NavigationMixin.Navigate = Navigate;
+        return { NavigationMixin, mockNavigate: navigate };
     },
     { virtual: true }
 );
 
-jest.mock(
-    '@salesforce/apex/ApplicationAnalyticsService.getApplicationTrends',
-    () => {
-        const { createApexTestWireAdapter } = require('@salesforce/sfdx-lwc-jest');
-        return {
-            default: createApexTestWireAdapter(jest.fn())
-        };
-    },
-    { virtual: true }
-);
+const flushPromises = () => new Promise((resolve) => { process.nextTick(resolve); });
 
-jest.mock(
-    '@salesforce/apex/ApplicationAnalyticsService.getPerformanceMetrics',
-    () => {
-        const { createApexTestWireAdapter } = require('@salesforce/sfdx-lwc-jest');
-        return {
-            default: createApexTestWireAdapter(jest.fn())
-        };
-    },
-    { virtual: true }
-);
-
-// Mock data for testing
-const MOCK_ANALYTICS_DATA = {
-    totalApplications: 25,
+const STATS = {
+    totalApplications: 20,
     averageSalary: 95000,
-    topCompany: 'Tech Solutions Inc',
-    statusBreakdown: {
-        Applied: 10,
-        Interviewing: 8,
-        Negotiating: 4,
-        Accepted: 2,
-        Closed: 1
-    },
-    salaryRanges: {
-        'Under 75k': 5,
-        '75k-100k': 12,
-        '100k-125k': 6,
-        'Over 125k': 2
-    },
-    recentActivity: [
-        {
-            Id: 'a00xx0000001',
-            Company_Name__c: 'Recent Company 1',
-            Position_Title__c: 'Software Engineer',
-            Status__c: 'Applied',
-            Application_Date__c: '2025-01-07'
-        }
-    ]
+    interviewRate: 35,
+    successRate: 5,
+    minSalary: 70000,
+    maxSalary: 130000,
+    statusBreakdown: { Applied: 15, Interviewing: 5 },
+    topCompanies: [{ name: 'Acme', count: 3 }]
 };
-
-// Test utilities
-const flushPromises = () => new Promise(resolve => setImmediate(resolve));
+const RECENT = [{
+    Id: 'a00000000000001', Name: 'JA-0001', Company_Name__c: 'Acme', Position_Title__c: 'Developer',
+    Status__c: 'Applied', Salary__c: 100000, Application_Date__c: '2026-01-15'
+}];
 
 describe('c-job-application-dashboard', () => {
-    
-    // Clean up after each test
+    let element;
+
+    beforeEach(() => {
+        element = createElement('c-job-application-dashboard', { is: JobApplicationDashboard });
+        document.body.appendChild(element);
+    });
+
     afterEach(() => {
-        // The jsdom instance is shared across test cases in a single file so reset the DOM
-        while (document.body.firstChild) {
-            document.body.removeChild(document.body.firstChild);
-        }
-        
-        // Clear all mocks
+        document.body.removeChild(element);
         jest.clearAllMocks();
     });
 
-    // Helper function to create component
-    function createComponent() {
-        const element = createElement('c-job-application-dashboard', {
-            is: JobApplicationDashboard
-        });
-        document.body.appendChild(element);
-        return element;
-    }
+    const query = (selector) => element.shadowRoot.querySelector(selector);
+    const button = (label) => [...element.shadowRoot.querySelectorAll('lightning-button')].find((b) => b.label === label);
+    const loadData = async () => {
+        getJobApplicationStats.emit(STATS);
+        getRecentApplications.emit(RECENT);
+        await flushPromises();
+    };
 
-    // Helper function to wait for async operations
-    function flushPromises() {
-        return new Promise(resolve => setImmediate(resolve));
-    }
-    
-    /**
-     * @description Test component creation and initial rendering
-     * Tests the basic component lifecycle and DOM structure
-     */
-    it('should create component successfully', () => {
-        // ARRANGE & ACT: Create component
-        const element = createComponent();
-        
-        // ASSERT: Verify component is created
-        expect(element).toBeTruthy();
-        expect(element.tagName.toLowerCase()).toBe('c-job-application-dashboard');
+    it('shows only the spinner while loading', () => {
+        expect(query('lightning-spinner')).not.toBeNull();
+        expect(query('.no-data-container')).toBeNull();
     });
-    
-    /**
-     * @description Test loading state display
-     * Tests that loading spinner is shown while data is being fetched
-     */
-    it('should display loading state initially', async () => {
-        // ARRANGE: Create component
-        const element = createComponent();
-        
-        // ACT: Wait for initial render
-        await flushPromises();
-        
-        // ASSERT: Verify loading state is displayed
-        const loadingSpinner = element.shadowRoot.querySelector('lightning-spinner');
-        expect(loadingSpinner).toBeTruthy();
+
+    it('shows the metrics', async () => {
+        await loadData();
+        expect([...element.shadowRoot.querySelectorAll('.metric-value')].map((node) => node.textContent))
+            .toEqual(['20', '$95,000', '5%', '35%']);
+        expect(query('lightning-spinner')).toBeNull();
     });
-    
-    /**
-     * @description Test successful data loading and display
-     * Tests that component properly displays data when wire methods return successfully
-     */
-    it('should display analytics data when loaded successfully', async () => {
-        // ARRANGE: Create component
-        const element = createComponent();
-        
-        // ACT: Emit mock data from wire adapters
-        getApplicationAnalytics.emit(MOCK_ANALYTICS_DATA);
-        await flushPromises();
-        
-        // ASSERT: Verify analytics data is displayed
-        const dashboardContainer = element.shadowRoot.querySelector('.dashboard-container');
-        expect(dashboardContainer).toBeTruthy();
-        
-        // Verify loading spinner is hidden when data loads
-        const loadingSpinner = element.shadowRoot.querySelector('lightning-spinner');
-        expect(loadingSpinner).toBeFalsy();
+
+    it('shows the application date that was entered, in any time zone', async () => {
+        await loadData();
+        expect(query('.application-date').textContent).toBe('Jan 15, 2026');
     });
-    
-    /**
-     * @description Test error handling for wire methods
-     * Tests that component gracefully handles errors from Apex methods
-     */
-    it('should handle wire method errors gracefully', async () => {
-        // ARRANGE: Create component
-        const element = createComponent();
-        
-        // ACT: Emit error from wire adapter
-        const mockError = {
-            body: { message: 'Test error message' },
-            ok: false,
-            status: 400,
-            statusText: 'Bad Request'
-        };
-        
-        getApplicationAnalytics.error(mockError);
+
+    it('draws status bars in the detailed view', async () => {
+        await loadData();
+        button('Detailed View').click();
         await flushPromises();
-        
-        // ASSERT: Verify error is handled
-        const errorMessage = element.shadowRoot.querySelector('.error-message');
-        expect(errorMessage).toBeTruthy();
-        
-        // Verify loading spinner is hidden
-        const loadingSpinner = element.shadowRoot.querySelector('lightning-spinner');
-        expect(loadingSpinner).toBeFalsy();
+        expect(query('.status-progress').style.width).toBe('75%');
+        expect(button('Simple View')).toBeDefined();
     });
-    
-    /**
-     * @description Test component cleanup
-     * Tests that component properly cleans up resources when disconnected
-     */
-    it('should clean up resources on disconnect', async () => {
-        // ARRANGE: Create component
-        const element = createComponent();
-        
-        getApplicationAnalytics.emit(MOCK_ANALYTICS_DATA);
-        await flushPromises();
-        
-        // ACT: Remove component from DOM
-        document.body.removeChild(element);
-        
-        // ASSERT: Verify component is disconnected
-        expect(element.isConnected).toBe(false);
+
+    it('opens an application', async () => {
+        await loadData();
+        query('.recent-application-item').click();
+        expect(mockNavigate.mock.calls[0][0].attributes).toMatchObject({
+            recordId: 'a00000000000001', actionName: 'view'
+        });
     });
-    
-    /**
-     * @description Test data table rendering
-     * Tests that recent applications are displayed in a data table
-     */
-    it('should display recent activity in data table', async () => {
-        // ARRANGE: Create component
-        const element = createComponent();
-        
-        // ACT: Emit analytics data
-        getApplicationAnalytics.emit(MOCK_ANALYTICS_DATA);
-        await flushPromises();
-        
-        // ASSERT: Verify data table exists
-        const dataTable = element.shadowRoot.querySelector('lightning-datatable');
-        expect(dataTable).toBeTruthy();
+
+    it('opens the list of all applications', async () => {
+        await loadData();
+        button('View All Applications').click();
+        expect(mockNavigate.mock.calls[0][0]).toMatchObject({
+            type: 'standard__objectPage', state: { filterName: 'All_Job_Applications' }
+        });
     });
-    
-    /**
-     * @description Test refresh functionality
-     * Tests that refresh button triggers data reload
-     */
-    it('should have refresh functionality', async () => {
-        // ARRANGE: Create component with initial data
-        const element = createComponent();
-        
-        getApplicationAnalytics.emit(MOCK_ANALYTICS_DATA);
+
+    it('refreshes both wired results', async () => {
+        await loadData();
+        button('Refresh').click();
         await flushPromises();
-        
-        // ACT: Look for refresh button
-        const refreshButton = element.shadowRoot.querySelector('[data-id=\"refresh-button"]');
-        
-        // ASSERT: Verify refresh button exists or component has refresh capability
-        // Note: This test validates the component structure rather than specific functionality
-        expect(element).toBeTruthy();
+        expect(refreshApex).toHaveBeenCalledTimes(2);
+        expect(refreshApex.mock.calls.map(([wired]) => wired.data)).toEqual([STATS, RECENT]);
     });
-    
-    /**
-     * @description Test component accessibility
-     * Tests that component follows accessibility best practices
-     */
-    it('should have proper accessibility structure', async () => {
-        // ARRANGE: Create component
-        const element = createComponent();
-        
-        getApplicationAnalytics.emit(MOCK_ANALYTICS_DATA);
+
+    it('shows an error without also saying there is no data', async () => {
+        getJobApplicationStats.error();
         await flushPromises();
-        
-        // ASSERT: Verify basic accessibility structure
-        const dashboardContainer = element.shadowRoot.querySelector('.dashboard-container');
-        expect(dashboardContainer).toBeTruthy();
-        
-        // Verify data table has accessibility attributes
-        const dataTable = element.shadowRoot.querySelector('lightning-datatable');
-        if (dataTable) {
-            expect(dataTable).toBeTruthy();
-        }
+        expect(query('.slds-alert_error')).not.toBeNull();
+        expect(query('.no-data-container')).toBeNull();
+    });
+
+    it('says when there are no applications', async () => {
+        getJobApplicationStats.emit({ totalApplications: 0 });
+        await flushPromises();
+        expect(query('.no-data-container').textContent).toContain('last 30 days');
     });
 });

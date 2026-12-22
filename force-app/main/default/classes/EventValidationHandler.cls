@@ -33,8 +33,8 @@ public with sharing class EventValidationHandler {
         
         // Filter events that need validation
         for (Event evt : events) {
-            // Skip validation if event doesn't have required fields
-            if (evt.StartDateTime == null || evt.EndDateTime == null) {
+            // Skip events without times, and all-day events, which do not block a time slot
+            if (evt.StartDateTime == null || evt.EndDateTime == null || evt.IsAllDayEvent == true) {
                 continue;
             }
             
@@ -57,7 +57,7 @@ public with sharing class EventValidationHandler {
         
         // Perform validations
         validateWeekendMeetings(eventsToValidate);
-        validateDoubleBooking(eventsToValidate, oldMap);
+        validateDoubleBooking(eventsToValidate);
         validateBusinessHours(eventsToValidate);
         validateEventDuration(eventsToValidate);
     }
@@ -82,68 +82,69 @@ public with sharing class EventValidationHandler {
     }
     
     /**
-     * @description Validates that events don't overlap with existing events
+     * @description Validates that events don't overlap with existing events or with each other
      * @param events List of Event records to validate
-     * @param oldMap Map of old Event records (null for insert)
      */
-    private void validateDoubleBooking(List<Event> events, Map<Id, Event> oldMap) {
-        // Collect owner IDs and time ranges for validation
+    private void validateDoubleBooking(List<Event> events) {
         Set<Id> ownerIds = new Set<Id>();
-        Map<Id, List<Event>> ownerToEvents = new Map<Id, List<Event>>();
+        Set<Id> eventIds = new Set<Id>();
+        Datetime earliestStart = events[0].StartDateTime;
+        Datetime latestEnd = events[0].EndDateTime;
         
         for (Event evt : events) {
             ownerIds.add(evt.OwnerId);
-            
-            if (!ownerToEvents.containsKey(evt.OwnerId)) {
-                ownerToEvents.put(evt.OwnerId, new List<Event>());
+            if (evt.Id != null) {
+                eventIds.add(evt.Id);
             }
-            ownerToEvents.get(evt.OwnerId).add(evt);
+            if (evt.StartDateTime < earliestStart) {
+                earliestStart = evt.StartDateTime;
+            }
+            if (evt.EndDateTime > latestEnd) {
+                latestEnd = evt.EndDateTime;
+            }
         }
         
-        // Query existing events for the same owners
-        List<Event> existingEvents = [
+        // Read only the period being booked: a full calendar history can exceed the query row limit
+        Map<Id, List<Event>> bookedByOwner = new Map<Id, List<Event>>();
+        for (Event existingEvent : [
             SELECT Id, OwnerId, StartDateTime, EndDateTime, Subject
             FROM Event
             WHERE OwnerId IN :ownerIds
-            AND StartDateTime != null
-            AND EndDateTime != null
-            AND (Id NOT IN :events OR Id = null)
-        ];
-        
-        // Group existing events by owner
-        Map<Id, List<Event>> ownerToExistingEvents = new Map<Id, List<Event>>();
-        for (Event existingEvent : existingEvents) {
-            if (!ownerToExistingEvents.containsKey(existingEvent.OwnerId)) {
-                ownerToExistingEvents.put(existingEvent.OwnerId, new List<Event>());
-            }
-            ownerToExistingEvents.get(existingEvent.OwnerId).add(existingEvent);
+            AND Id NOT IN :eventIds
+            AND IsAllDayEvent = false
+            AND StartDateTime < :latestEnd
+            AND EndDateTime > :earliestStart
+        ]) {
+            addBooking(bookedByOwner, existingEvent);
         }
         
-        // Check for overlaps
         for (Event newEvent : events) {
-            List<Event> ownerExistingEvents = ownerToExistingEvents.get(newEvent.OwnerId);
-            if (ownerExistingEvents == null) continue;
-            
-            for (Event existingEvent : ownerExistingEvents) {
-                // Skip if this is the same event (for updates)
-                if (oldMap != null && existingEvent.Id == newEvent.Id) {
-                    continue;
-                }
-                
-                // Check for time overlap
-                if (eventsOverlap(newEvent, existingEvent)) {
-                    String conflictMessage = String.format(
-                        '⚠️ Time conflict detected! This event overlaps with "{0}" scheduled from {1} to {2}. Please choose a different time.',
-                        new List<String>{
-                            existingEvent.Subject,
-                            existingEvent.StartDateTime.format('MMM d, yyyy h:mm a'),
-                            existingEvent.EndDateTime.format('h:mm a')
-                        }
-                    );
-                    newEvent.addError(conflictMessage);
+            List<Event> booked = bookedByOwner.get(newEvent.OwnerId);
+            if (booked != null) {
+                for (Event other : booked) {
+                    if (eventsOverlap(newEvent, other)) {
+                        newEvent.addError(String.format(
+                            '⚠️ Time conflict detected! This event overlaps with "{0}" scheduled from {1} to {2}. Please choose a different time.',
+                            new List<String>{
+                                other.Subject,
+                                other.StartDateTime.format('MMM d, yyyy h:mm a'),
+                                other.EndDateTime.format('h:mm a')
+                            }
+                        ));
+                        break;
+                    }
                 }
             }
+            // Later events in the same save must not overlap this one either
+            addBooking(bookedByOwner, newEvent);
         }
+    }
+    
+    private void addBooking(Map<Id, List<Event>> bookedByOwner, Event evt) {
+        if (!bookedByOwner.containsKey(evt.OwnerId)) {
+            bookedByOwner.put(evt.OwnerId, new List<Event>());
+        }
+        bookedByOwner.get(evt.OwnerId).add(evt);
     }
     
     /**
@@ -151,15 +152,14 @@ public with sharing class EventValidationHandler {
      * @param events List of Event records to validate
      */
     private void validateBusinessHours(List<Event> events) {
+        Time opening = Time.newInstance(8, 0, 0, 0);
+        Time closing = Time.newInstance(18, 0, 0, 0);
+        
         for (Event evt : events) {
-            if (evt.StartDateTime == null || evt.EndDateTime == null) continue;
-            
-            // Get hour of day (0-23)
-            Integer startHour = evt.StartDateTime.hour();
-            Integer endHour = evt.EndDateTime.hour();
-            
-            // Business hours: 8 AM to 6 PM
-            if (startHour < 8 || startHour >= 18 || endHour > 18) {
+            // Compare times, not hours: an 18:30 finish has hour 18 but is after closing
+            if (evt.StartDateTime.time() < opening ||
+                evt.EndDateTime.time() > closing ||
+                evt.StartDateTime.date() != evt.EndDateTime.date()) {
                 evt.addError('🕐 Events should be scheduled during business hours (8:00 AM - 6:00 PM). For after-hours meetings, please get manager approval.');
             }
         }
