@@ -6,6 +6,10 @@
  */
 public with sharing class JobApplicationFeedbackIntegrationService {
     
+    // Final outcomes that feedback must not change. Status_Progression_Validation also blocks
+    // Closed -> Interviewing and Accepted -> Interviewing, which would roll back the feedback save.
+    private static final Set<String> FINAL_STATUSES = new Set<String>{ 'Accepted', 'Closed' };
+    
     /**
      * @description Updates job application metrics when feedback is created or updated
      * @param feedbackRecords List of interview feedback records
@@ -61,7 +65,8 @@ public with sharing class JobApplicationFeedbackIntegrationService {
     }
     
     /**
-     * @description Updates job application status based on feedback outcomes
+     * @description Updates job application status based on feedback outcomes.
+     * Applications that are already Accepted or Closed keep their status.
      * @param feedbackRecords List of interview feedback records
      */
     public static void updateJobApplicationStatus(List<Interview_Feedback__c> feedbackRecords) {
@@ -69,27 +74,43 @@ public with sharing class JobApplicationFeedbackIntegrationService {
             return;
         }
         
-        List<Job_Application__c> jobAppsToUpdate = new List<Job_Application__c>();
+        Set<Id> jobApplicationIds = new Set<Id>();
+        for (Interview_Feedback__c feedback : feedbackRecords) {
+            if (feedback.Job_Application__c != null) {
+                jobApplicationIds.add(feedback.Job_Application__c);
+            }
+        }
+        
+        if (jobApplicationIds.isEmpty()) {
+            return;
+        }
+        
+        Map<Id, Job_Application__c> currentJobApps = new Map<Id, Job_Application__c>([
+            SELECT Id, Status__c
+            FROM Job_Application__c
+            WHERE Id IN :jobApplicationIds
+        ]);
+        
+        // Keyed by Id: several feedback records in one save can share a job application
+        Map<Id, Job_Application__c> jobAppsToUpdate = new Map<Id, Job_Application__c>();
         
         for (Interview_Feedback__c feedback : feedbackRecords) {
-            if (feedback.Job_Application__c == null) {
+            Job_Application__c jobApp = currentJobApps.get(feedback.Job_Application__c);
+            if (jobApp == null || FINAL_STATUSES.contains(jobApp.Status__c)) {
                 continue;
             }
             
             String newStatus = determineStatusFromFeedback(feedback);
             
-            if (String.isNotBlank(newStatus)) {
-                Job_Application__c jobApp = new Job_Application__c(
-                    Id = feedback.Job_Application__c,
-                    Status__c = newStatus
-                );
-                jobAppsToUpdate.add(jobApp);
+            if (String.isNotBlank(newStatus) && newStatus != jobApp.Status__c) {
+                jobApp.Status__c = newStatus;
+                jobAppsToUpdate.put(jobApp.Id, jobApp);
             }
         }
         
         if (!jobAppsToUpdate.isEmpty()) {
             try {
-                update jobAppsToUpdate;
+                update jobAppsToUpdate.values();
                 System.debug('Updated status for ' + jobAppsToUpdate.size() + ' job applications');
             } catch (Exception e) {
                 System.debug('Error updating job application status: ' + e.getMessage());
@@ -334,9 +355,9 @@ public with sharing class JobApplicationFeedbackIntegrationService {
             return 'Interviewing'; // Keep in interviewing until final decision
         }
         
-        // Very low rating might indicate rejection
+        // Very low rating might indicate rejection; the Status__c picklist has no 'Rejected' value
         if (feedback.Overall_Rating__c <= 2.0) {
-            return 'Rejected';
+            return 'Closed';
         }
         
         // Medium ratings keep status as interviewing

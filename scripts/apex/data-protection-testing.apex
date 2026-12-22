@@ -28,10 +28,10 @@ testRecords.add(new Job_Application__c(
 testRecords.add(new Job_Application__c(
     Company_Name__c = 'OldCompanyTest',
     Position_Title__c = 'Legacy Developer',
-    Status__c = 'Rejected',
+    Status__c = 'Closed',
     Salary__c = 75000,
     Location__c = 'On-site',
-    Application_Date__c = Date.today().addDays(-400), // Over 1 year old
+    Application_Date__c = Date.today().addDays(-300), // Application_Date_Validation rejects dates over 1 year old
     Notes__c = 'Position no longer available'
 ));
 
@@ -39,7 +39,7 @@ testRecords.add(new Job_Application__c(
 testRecords.add(new Job_Application__c(
     Company_Name__c = 'FinanceCorpTest',
     Position_Title__c = 'Financial Analyst',
-    Status__c = 'Offer Received',
+    Status__c = 'Negotiating',
     Salary__c = 95000,
     Federal_Tax__c = 15000,
     Social_Security_Tax__c = 5890,
@@ -210,8 +210,8 @@ validationTestRecords.add(new Job_Application__c(
 validationTestRecords.add(new Job_Application__c(
     Company_Name__c = 'WarningCompany',
     Position_Title__c = 'Senior Developer',
-    Status__c = 'Offer Received',
-    Salary__c = null, // Missing salary for offer status
+    Status__c = 'Accepted',
+    Salary__c = null, // Missing salary for accepted status
     Location__c = 'Remote',
     Application_Date__c = Date.today().addYears(-3) // Very old
 ));

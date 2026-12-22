@@ -58,10 +58,10 @@ realWorldApps.add(new Job_Application__c(
     Position_Title__c = 'Senior Platform Developer',
     Status__c = 'Applied',
     Salary__c = 145000,
-    Location__c = 'San Francisco, CA',
+    Location__c = 'On-site',
     Application_Date__c = Date.today(),
     Job_URL__c = 'https://salesforce.com/careers/senior-platform-dev',
-    Notes__c = 'Dream job - Platform Events expertise required!'
+    Notes__c = 'Dream job - Platform Events expertise required! San Francisco, CA'
 ));
 
 realWorldApps.add(new Job_Application__c(
@@ -69,10 +69,10 @@ realWorldApps.add(new Job_Application__c(
     Position_Title__c = 'Cloud Solutions Architect',
     Status__c = 'Applied',
     Salary__c = 155000,
-    Location__c = 'Seattle, WA',
+    Location__c = 'On-site',
     Application_Date__c = Date.today().addDays(-2),
     Job_URL__c = 'https://microsoft.com/careers/cloud-architect',
-    Notes__c = 'Azure + Salesforce integration role'
+    Notes__c = 'Azure + Salesforce integration role. Seattle, WA'
 ));
 
 realWorldApps.add(new Job_Application__c(
@@ -80,10 +80,10 @@ realWorldApps.add(new Job_Application__c(
     Position_Title__c = 'Senior Software Engineer',
     Status__c = 'Applied',
     Salary__c = 165000,
-    Location__c = 'Austin, TX',
+    Location__c = 'On-site',
     Application_Date__c = Date.today().addDays(-1),
     Job_URL__c = 'https://amazon.jobs/senior-swe',
-    Notes__c = 'AWS + Event-driven architecture focus'
+    Notes__c = 'AWS + Event-driven architecture focus. Austin, TX'
 ));
 
 insert realWorldApps;
@@ -102,10 +102,10 @@ Job_Application__c testApp = realWorldApps[0];
 // Test status progression with events
 System.debug('📋 Testing status progression workflow...');
 
-// Status: Applied → Phone Screen
-testApp.Status__c = 'Phone Screen';
+// Status: Applied → Interviewing
+testApp.Status__c = 'Interviewing';
 update testApp;
-System.debug('✅ Status changed to Phone Screen (event should be published)');
+System.debug('✅ Status changed to Interviewing (event should be published)');
 
 // Add interview scheduling event
 DateTime phoneScreenDate = DateTime.now().addDays(3);
@@ -117,11 +117,10 @@ Boolean interviewEventResult = JobApplicationEventTriggerHandler.publishIntervie
 );
 System.debug('✅ Interview scheduled event: ' + interviewEventResult);
 
-// Status: Phone Screen → Technical Interview  
-testApp.Status__c = 'Technical Interview';
+// Technical interview round: status stays Interviewing, salary changes
 testApp.Salary__c = 150000; // Salary negotiation
 update testApp;
-System.debug('✅ Status changed to Technical Interview + salary updated');
+System.debug('✅ Salary updated during technical interview round');
 
 // Add technical interview event
 DateTime techInterviewDate = DateTime.now().addDays(7);
@@ -133,16 +132,11 @@ Boolean techInterviewResult = JobApplicationEventTriggerHandler.publishInterview
 );
 System.debug('✅ Technical interview scheduled: ' + techInterviewResult);
 
-// Status: Technical Interview → Final Interview
-testApp.Status__c = 'Final Interview';
-update testApp;
-System.debug('✅ Status changed to Final Interview');
-
-// Status: Final Interview → Offer Received
-testApp.Status__c = 'Offer Received';
+// Status: Interviewing → Negotiating
+testApp.Status__c = 'Negotiating';
 testApp.Salary__c = 160000; // Final offer amount
 update testApp;
-System.debug('✅ Status changed to Offer Received + final salary');
+System.debug('✅ Status changed to Negotiating + final salary');
 
 // Publish offer received event
 Date offerDeadline = Date.today().addDays(10);
@@ -182,7 +176,7 @@ System.debug('✅ Bulk insert: ' + bulkApps.size() + ' records in ' + (bulkEndTi
 // Bulk update test
 bulkStartTime = DateTime.now().getTime();
 for (Job_Application__c app : bulkApps) {
-    app.Status__c = 'Phone Screen';
+    app.Status__c = 'Interviewing';
 }
 update bulkApps;
 bulkEndTime = DateTime.now().getTime();
@@ -260,7 +254,7 @@ Job_Application__c integrationTest = new Job_Application__c(
     Position_Title__c = 'Integration Specialist',
     Status__c = 'Applied',
     Salary__c = 120000,
-    Location__c = 'Integration City',
+    Location__c = 'On-site',
     Application_Date__c = Date.today()
 );
 
@@ -268,17 +262,13 @@ insert integrationTest;
 System.debug('✅ Integration test record created');
 
 // Test multiple rapid updates (real-world scenario)
-integrationTest.Status__c = 'Phone Screen';
+integrationTest.Status__c = 'Interviewing';
 update integrationTest;
 
-integrationTest.Status__c = 'Technical Interview';
 integrationTest.Salary__c = 125000;
 update integrationTest;
 
-integrationTest.Status__c = 'Final Interview';
-update integrationTest;
-
-integrationTest.Status__c = 'Offer Received';
+integrationTest.Status__c = 'Negotiating';
 integrationTest.Salary__c = 135000;
 update integrationTest;
 
@@ -299,7 +289,7 @@ for (String company : companies) {
         Position_Title__c = 'Senior Software Engineer',
         Status__c = 'Applied',
         Salary__c = 140000 + (Math.random() * 40000).intValue(),
-        Location__c = 'Job Fair Application',
+        Location__c = 'On-site',
         Application_Date__c = Date.today(),
         Notes__c = 'Applied at Tech Job Fair 2025'
     ));

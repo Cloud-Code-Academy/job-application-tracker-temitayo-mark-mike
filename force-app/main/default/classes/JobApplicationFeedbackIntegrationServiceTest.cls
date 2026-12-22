@@ -153,7 +153,7 @@ private inherited sharing class JobApplicationFeedbackIntegrationServiceTest {
         
         // Verify status was updated
         Job_Application__c updatedJobApp = [SELECT Id, Status__c FROM Job_Application__c WHERE Id = :jobApp.Id];
-        System.assertEquals('Rejected', updatedJobApp.Status__c, 'Status should be updated to Rejected');
+        System.assertEquals('Closed', updatedJobApp.Status__c, 'Status should be updated to Closed');
     }
     
     @isTest
