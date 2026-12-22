@@ -105,7 +105,7 @@ public inherited sharing class ApplicationAnalyticsServiceTest {
         // Verify pipeline data
         List<Object> pipeline = (List<Object>)analytics.get('pipeline');
         System.assertNotEquals(null, pipeline, 'Pipeline should not be null');
-        System.assertEquals(5, pipeline.size(), 'Pipeline should have 5 stages');
+        System.assertEquals(7, pipeline.size(), 'Pipeline should have one stage per status');
         
         // Verify salary analytics
         System.assert(analytics.containsKey('averageSalary'), 'Should contain average salary');
@@ -275,9 +275,9 @@ public inherited sharing class ApplicationAnalyticsServiceTest {
         List<Object> pipeline = (List<Object>)analytics.get('pipeline');
         
         // Verify pipeline structure
-        System.assertEquals(5, pipeline.size(), 'Pipeline should have 5 stages');
+        System.assertEquals(7, pipeline.size(), 'Pipeline should have one stage per status');
         
-        List<String> expectedStages = new List<String>{'Applied', 'Interviewing', 'Negotiating', 'Accepted', 'Closed'};
+        List<String> expectedStages = new List<String>{'Saved', 'Applying', 'Applied', 'Interviewing', 'Negotiating', 'Accepted', 'Closed'};
         
         for (Integer i = 0; i < pipeline.size(); i++) {
             Map<String, Object> stage = (Map<String, Object>)pipeline[i];
@@ -316,5 +316,81 @@ public inherited sharing class ApplicationAnalyticsServiceTest {
             System.assert(firstActivity.containsKey('status'), 'Activity should have status');
             System.assert(firstActivity.containsKey('lastModified'), 'Activity should have lastModified');
         }
+    }
+    
+    /**
+     * @description Drafts must not drag down the interview rate
+     */
+    @isTest
+    static void testInterviewRateIgnoresUnsubmitted() {
+        insert new List<Job_Application__c>{
+            TestDataFactory.createJobApplication('Draft One', 'Developer', 'Saved', 100000, false),
+            TestDataFactory.createJobApplication('Draft Two', 'Developer', 'Applying', 100000, false)
+        };
+        
+        Test.startTest();
+        Map<String, Object> analytics = ApplicationAnalyticsService.getApplicationAnalytics();
+        Test.stopTest();
+        
+        System.assertEquals(14, (Integer) analytics.get('totalApplications'), 'Drafts still count towards the total');
+        System.assertEquals(12, (Integer) analytics.get('submittedApplications'), 'Drafts are not submitted');
+        // 3 interviewing + 1 negotiating + 1 accepted, out of 12 submitted
+        System.assertEquals(41.67, ((Decimal) analytics.get('interviewRate')).setScale(2), 'Rate should use submitted applications');
+    }
+    
+    /**
+     * @description Test dashboard statistics
+     */
+    @isTest
+    static void testGetJobApplicationStats() {
+        Test.startTest();
+        Map<String, Object> allTime = ApplicationAnalyticsService.getJobApplicationStats('all');
+        Map<String, Object> lastMonth = ApplicationAnalyticsService.getJobApplicationStats('30');
+        Test.stopTest();
+        
+        System.assertEquals(12, (Integer) allTime.get('totalApplications'), 'All applications should be counted');
+        System.assertEquals(12, (Integer) lastMonth.get('totalApplications'), 'Records created today are inside 30 days');
+        System.assertEquals(10, (Integer) allTime.get('activeApplications'), 'Closed applications are not active');
+        System.assertEquals(5, ((List<Object>) allTime.get('topCompanies')).size(), 'Should return the top five companies');
+    }
+    
+    /**
+     * @description Test recent and open application lists
+     */
+    @isTest
+    static void testApplicationLists() {
+        Test.startTest();
+        List<Job_Application__c> recent = ApplicationAnalyticsService.getRecentApplications(3);
+        List<Job_Application__c> defaultRecent = ApplicationAnalyticsService.getRecentApplications(null);
+        List<Job_Application__c> open = ApplicationAnalyticsService.getOpenApplications();
+        Test.stopTest();
+        
+        System.assertEquals(3, recent.size(), 'Limit should be respected');
+        System.assertEquals(5, defaultRecent.size(), 'Limit should default to five');
+        System.assertEquals(9, open.size(), 'Accepted and closed applications should be left out');
+    }
+    
+    /**
+     * @description Overdue and upcoming follow-ups show; far-off and finished ones do not
+     */
+    @isTest
+    static void testGetUpcomingFollowUps() {
+        Job_Application__c overdue = TestDataFactory.createJobApplication('Overdue Co', 'Developer', 'Applied', 100000, false);
+        overdue.Follow_Up_Date__c = Date.today().addDays(-2);
+        Job_Application__c soon = TestDataFactory.createJobApplication('Soon Co', 'Developer', 'Applied', 100000, false);
+        soon.Follow_Up_Date__c = Date.today().addDays(3);
+        Job_Application__c later = TestDataFactory.createJobApplication('Later Co', 'Developer', 'Applied', 100000, false);
+        later.Follow_Up_Date__c = Date.today().addDays(30);
+        Job_Application__c closed = TestDataFactory.createJobApplication('Closed Co', 'Developer', 'Closed', 100000, false);
+        closed.Follow_Up_Date__c = Date.today();
+        insert new List<Job_Application__c>{ soon, overdue, later, closed };
+        
+        Test.startTest();
+        List<Job_Application__c> followUps = ApplicationAnalyticsService.getUpcomingFollowUps(7);
+        Test.stopTest();
+        
+        System.assertEquals(2, followUps.size(), 'Only the overdue and upcoming follow-ups should show');
+        System.assertEquals('Overdue Co', followUps[0].Company_Name__c, 'Oldest follow-up should come first');
+        System.assertEquals('Soon Co', followUps[1].Company_Name__c, 'Upcoming follow-up should come second');
     }
 }

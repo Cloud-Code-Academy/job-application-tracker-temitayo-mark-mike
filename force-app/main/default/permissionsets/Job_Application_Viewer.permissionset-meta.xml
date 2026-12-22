@@ -18,21 +18,6 @@
     <!-- Field Permissions - Read Only Access -->
     <fieldPermissions>
         <editable>false</editable>
-        <field>Job_Application__c.Company_Name__c</field>
-        <readable>true</readable>
-    </fieldPermissions>
-    <fieldPermissions>
-        <editable>false</editable>
-        <field>Job_Application__c.Position_Title__c</field>
-        <readable>true</readable>
-    </fieldPermissions>
-    <fieldPermissions>
-        <editable>false</editable>
-        <field>Job_Application__c.Status__c</field>
-        <readable>true</readable>
-    </fieldPermissions>
-    <fieldPermissions>
-        <editable>false</editable>
         <field>Job_Application__c.Location__c</field>
         <readable>true</readable>
     </fieldPermissions>

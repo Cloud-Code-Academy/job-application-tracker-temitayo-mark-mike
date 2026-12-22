@@ -18,21 +18,6 @@
     <!-- Field Permissions - Standard Access -->
     <fieldPermissions>
         <editable>true</editable>
-        <field>Job_Application__c.Company_Name__c</field>
-        <readable>true</readable>
-    </fieldPermissions>
-    <fieldPermissions>
-        <editable>true</editable>
-        <field>Job_Application__c.Position_Title__c</field>
-        <readable>true</readable>
-    </fieldPermissions>
-    <fieldPermissions>
-        <editable>true</editable>
-        <field>Job_Application__c.Status__c</field>
-        <readable>true</readable>
-    </fieldPermissions>
-    <fieldPermissions>
-        <editable>true</editable>
         <field>Job_Application__c.Salary__c</field>
         <readable>true</readable>
     </fieldPermissions>
@@ -85,6 +70,16 @@
         <field>Job_Application__c.Primary_Contact__c</field>
         <readable>true</readable>
     </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>Job_Application__c.Follow_Up_Date__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>Job_Application__c.Next_Steps__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
     
     <!-- Apex Class Access - Limited -->
     <classAccesses>
@@ -95,10 +90,38 @@
         <apexClass>ApplicationAnalyticsService</apexClass>
         <enabled>true</enabled>
     </classAccesses>
+    <classAccesses>
+        <apexClass>InterviewCalendarService</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
+    <classAccesses>
+        <apexClass>TaxConfigurationService</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
     
     <!-- Tab Access -->
     <tabSettings>
         <tab>Job_Application__c</tab>
+        <visibility>Visible</visibility>
+    </tabSettings>
+    <tabSettings>
+        <tab>Job_Tracker_Home</tab>
+        <visibility>Visible</visibility>
+    </tabSettings>
+    <tabSettings>
+        <tab>Job_Application_Analytics</tab>
+        <visibility>Visible</visibility>
+    </tabSettings>
+    <tabSettings>
+        <tab>Salary_Calculator</tab>
+        <visibility>Visible</visibility>
+    </tabSettings>
+    <tabSettings>
+        <tab>Interview_Calendar</tab>
+        <visibility>Visible</visibility>
+    </tabSettings>
+    <tabSettings>
+        <tab>Documentation</tab>
         <visibility>Visible</visibility>
     </tabSettings>
 </PermissionSet>

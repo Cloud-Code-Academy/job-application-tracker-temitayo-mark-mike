@@ -5,6 +5,15 @@
  */
 public with sharing class ApplicationAnalyticsService {
     
+    // Picklist values in the order an application moves through them
+    private static final List<String> STATUS_ORDER = new List<String>{
+        'Saved', 'Applying', 'Applied', 'Interviewing', 'Negotiating', 'Accepted', 'Closed'
+    };
+    // Not sent to an employer yet, so these can't count for or against a conversion rate
+    private static final Set<String> UNSUBMITTED_STATUSES = new Set<String>{ 'Saved', 'Applying' };
+    private static final Set<String> INTERVIEW_STATUSES = new Set<String>{ 'Interviewing', 'Negotiating', 'Accepted' };
+    private static final Set<String> FINISHED_STATUSES = new Set<String>{ 'Accepted', 'Closed' };
+    
     /**
      * @description Gets comprehensive analytics data for job applications
      * @return Map containing all analytics data
@@ -26,6 +35,8 @@ public with sharing class ApplicationAnalyticsService {
             // Calculate basic metrics
             analytics.put('totalApplications', applications.size());
             analytics.put('activeApplications', getActiveApplicationsCount(applications));
+            analytics.put('submittedApplications', countSubmitted(applications));
+            analytics.put('interviewCount', countInterviews(applications));
             analytics.put('interviewRate', calculateInterviewRate(applications));
             analytics.put('successRate', calculateSuccessRate(applications));
             
@@ -66,33 +77,57 @@ public with sharing class ApplicationAnalyticsService {
     }
     
     /**
-     * @description Calculates interview rate percentage
+     * @description Counts applications that have actually been sent to an employer
+     * @param applications List of job applications
+     * @return Number of submitted applications
+     */
+    private static Integer countSubmitted(List<Job_Application__c> applications) {
+        Integer count = 0;
+        for (Job_Application__c app : applications) {
+            if (!UNSUBMITTED_STATUSES.contains(app.Status__c)) {
+                count++;
+            }
+        }
+        return count;
+    }
+    
+    /**
+     * @description Counts applications currently at interview stage or beyond
+     * @param applications List of job applications
+     * @return Number of applications that reached an interview
+     */
+    private static Integer countInterviews(List<Job_Application__c> applications) {
+        Integer count = 0;
+        for (Job_Application__c app : applications) {
+            if (INTERVIEW_STATUSES.contains(app.Status__c)) {
+                count++;
+            }
+        }
+        return count;
+    }
+    
+    /**
+     * @description Calculates interview rate as a percentage of submitted applications
      * @param applications List of job applications
      * @return Interview rate as percentage
      */
     private static Decimal calculateInterviewRate(List<Job_Application__c> applications) {
-        if (applications.isEmpty()) {
+        Integer submitted = countSubmitted(applications);
+        if (submitted == 0) {
             return 0;
         }
         
-        Integer interviewingCount = 0;
-        for (Job_Application__c app : applications) {
-            if (app.Status__c == 'Interviewing' || app.Status__c == 'Negotiating' || 
-                app.Status__c == 'Accepted') {
-                interviewingCount++;
-            }
-        }
-        
-        return (Decimal.valueOf(interviewingCount) / applications.size()) * 100;
+        return (Decimal.valueOf(countInterviews(applications)) / submitted) * 100;
     }
     
     /**
-     * @description Calculates success rate percentage
+     * @description Calculates success rate as a percentage of submitted applications
      * @param applications List of job applications
      * @return Success rate as percentage
      */
     private static Decimal calculateSuccessRate(List<Job_Application__c> applications) {
-        if (applications.isEmpty()) {
+        Integer submitted = countSubmitted(applications);
+        if (submitted == 0) {
             return 0;
         }
         
@@ -103,7 +138,7 @@ public with sharing class ApplicationAnalyticsService {
             }
         }
         
-        return (Decimal.valueOf(successCount) / applications.size()) * 100;
+        return (Decimal.valueOf(successCount) / submitted) * 100;
     }
     
     /**
@@ -122,6 +157,15 @@ public with sharing class ApplicationAnalyticsService {
         
         // Convert to list format
         List<Map<String, Object>> breakdown = new List<Map<String, Object>>();
+        for (String status : STATUS_ORDER) {
+            if (statusCounts.containsKey(status)) {
+                breakdown.add(new Map<String, Object>{
+                    'label' => status,
+                    'count' => statusCounts.remove(status)
+                });
+            }
+        }
+        // Keep any status added to the picklist later, so counts still add up to the total
         for (String status : statusCounts.keySet()) {
             breakdown.add(new Map<String, Object>{
                 'label' => status,
@@ -176,12 +220,9 @@ public with sharing class ApplicationAnalyticsService {
             appsByStatus.get(status).add(app);
         }
         
-        // Define status order for pipeline
-        List<String> statusOrder = new List<String>{'Applied', 'Interviewing', 'Negotiating', 'Accepted', 'Closed'};
-        
         List<Map<String, Object>> pipeline = new List<Map<String, Object>>();
         
-        for (String status : statusOrder) {
+        for (String status : STATUS_ORDER) {
             List<Job_Application__c> statusApps = appsByStatus.get(status);
             if (statusApps == null) {
                 statusApps = new List<Job_Application__c>();
@@ -422,5 +463,123 @@ public with sharing class ApplicationAnalyticsService {
             System.debug(LoggingLevel.ERROR, 'Error in getApplicationsPaginated: ' + e.getMessage());
             throw new AuraHandledException('Failed to load applications: ' + e.getMessage());
         }
+    }
+
+    /**
+     * @description Gets the summary shown on the job application dashboard
+     * @param timeframeDays Number of days to look back, or 'all' for every application
+     * @return Map of totals, salary range, status counts and most frequent companies
+     */
+    @AuraEnabled(cacheable=true)
+    public static Map<String, Object> getJobApplicationStats(String timeframeDays) {
+        try {
+            Datetime since = Datetime.newInstance(1970, 1, 1);
+            if (String.isNotBlank(timeframeDays) && timeframeDays.isNumeric()) {
+                since = Datetime.now().addDays(-Integer.valueOf(timeframeDays));
+            }
+            
+            List<Job_Application__c> applications = [
+                SELECT Id, Company_Name__c, Status__c, Salary__c
+                FROM Job_Application__c
+                WHERE OwnerId = :UserInfo.getUserId()
+                AND CreatedDate >= :since
+            ];
+            
+            Map<String, Object> stats = getSalaryAnalytics(applications);
+            stats.put('totalApplications', applications.size());
+            stats.put('activeApplications', getActiveApplicationsCount(applications));
+            stats.put('submittedApplications', countSubmitted(applications));
+            stats.put('interviewRate', calculateInterviewRate(applications));
+            stats.put('statusBreakdown', getStatusBreakdown(applications));
+            stats.put('topCompanies', getTopCompanies(applications, 5));
+            return stats;
+            
+        } catch (Exception e) {
+            System.debug(LoggingLevel.ERROR, 'Error in getJobApplicationStats: ' + e.getMessage());
+            throw new AuraHandledException('Failed to load dashboard statistics: ' + e.getMessage());
+        }
+    }
+    
+    /**
+     * @description Gets the current user's most recently updated applications
+     * @param limitCount Number of records to return (default 5, max 50)
+     * @return List of job applications, newest change first
+     */
+    @AuraEnabled(cacheable=true)
+    public static List<Job_Application__c> getRecentApplications(Integer limitCount) {
+        Integer maxRecords = limitCount == null || limitCount < 1 ? 5 : Math.min(limitCount, 50);
+        return [
+            SELECT Id, Name, Company_Name__c, Position_Title__c, Status__c,
+                   Salary__c, Application_Date__c, LastModifiedDate
+            FROM Job_Application__c
+            WHERE OwnerId = :UserInfo.getUserId()
+            ORDER BY LastModifiedDate DESC
+            LIMIT :maxRecords
+        ];
+    }
+    
+    /**
+     * @description Gets open applications, used to pick a job to schedule for or compare
+     * @return List of applications that are not accepted or closed
+     */
+    @AuraEnabled(cacheable=true)
+    public static List<Job_Application__c> getOpenApplications() {
+        return [
+            SELECT Id, Company_Name__c, Position_Title__c, Status__c, Salary__c
+            FROM Job_Application__c
+            WHERE OwnerId = :UserInfo.getUserId()
+            AND Status__c NOT IN :FINISHED_STATUSES
+            ORDER BY LastModifiedDate DESC
+            LIMIT 100
+        ];
+    }
+    
+    /**
+     * @description Gets overdue and upcoming follow-ups on open applications, oldest first
+     * @param daysAhead How many days ahead to look (default 7). Overdue follow-ups always show.
+     * @return List of applications that need a follow-up
+     */
+    @AuraEnabled(cacheable=true)
+    public static List<Job_Application__c> getUpcomingFollowUps(Integer daysAhead) {
+        Date cutoff = Date.today().addDays(daysAhead == null || daysAhead < 0 ? 7 : daysAhead);
+        return [
+            SELECT Id, Company_Name__c, Position_Title__c, Status__c, Follow_Up_Date__c, Next_Steps__c
+            FROM Job_Application__c
+            WHERE OwnerId = :UserInfo.getUserId()
+            AND Follow_Up_Date__c != null
+            AND Follow_Up_Date__c <= :cutoff
+            AND Status__c NOT IN :FINISHED_STATUSES
+            ORDER BY Follow_Up_Date__c ASC
+            LIMIT 20
+        ];
+    }
+    
+    /**
+     * @description Finds the companies with the most applications
+     * @param applications List of job applications
+     * @param maxCompanies Maximum number of companies to return
+     * @return List of maps with name and count, highest count first
+     */
+    private static List<Map<String, Object>> getTopCompanies(List<Job_Application__c> applications, Integer maxCompanies) {
+        Map<String, Integer> counts = new Map<String, Integer>();
+        for (Job_Application__c app : applications) {
+            Integer current = counts.get(app.Company_Name__c);
+            counts.put(app.Company_Name__c, current == null ? 1 : current + 1);
+        }
+        
+        List<Map<String, Object>> companies = new List<Map<String, Object>>();
+        while (!counts.isEmpty() && companies.size() < maxCompanies) {
+            String topName;
+            Integer topCount = 0;
+            for (String company : counts.keySet()) {
+                if (counts.get(company) > topCount) {
+                    topName = company;
+                    topCount = counts.get(company);
+                }
+            }
+            companies.add(new Map<String, Object>{ 'name' => topName, 'count' => topCount });
+            counts.remove(topName);
+        }
+        return companies;
     }
 }

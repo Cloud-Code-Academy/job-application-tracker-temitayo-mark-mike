@@ -54,6 +54,36 @@ public inherited sharing class InterviewCalendarService {
     }
 
     /**
+     * Finds the current user's events that overlap a proposed time.
+     * Uses the same overlap rule as EventValidationHandler, which blocks the save.
+     * Not cacheable: the answer has to reflect the calendar as it is right now.
+     * @param startTime Proposed start
+     * @param endTime Proposed end
+     * @return List of overlapping events, earliest first
+     */
+    @AuraEnabled
+    public static List<InterviewEvent> getConflicts(Datetime startTime, Datetime endTime) {
+        List<InterviewEvent> conflicts = new List<InterviewEvent>();
+        if (startTime == null || endTime == null) {
+            return conflicts;
+        }
+
+        for (Event evt : [
+            SELECT Id, Subject, StartDateTime, EndDateTime, Location,
+                   Description, What.Name, WhatId
+            FROM Event
+            WHERE OwnerId = :UserInfo.getUserId()
+              AND StartDateTime < :endTime
+              AND EndDateTime > :startTime
+            ORDER BY StartDateTime ASC
+            LIMIT 20
+        ]) {
+            conflicts.add(new InterviewEvent(evt));
+        }
+        return conflicts;
+    }
+
+    /**
      * Wrapper class for serializing Event data to the LWC.
      */
     public class InterviewEvent {

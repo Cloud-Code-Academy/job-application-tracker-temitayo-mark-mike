@@ -1,26 +1,22 @@
 /**
  * @description Service class for calculating take-home pay including tax deductions
- * Implements 2023 US Federal tax brackets, Social Security, and Medicare calculations
+ * US federal income tax (single filer), Social Security and Medicare, using Tax_Configuration__mdt rates
  * @author Temitayo Oluwalade
  * @date 2024
  */
 public with sharing class SalaryCalculationService {
     
-    // 2023 Tax rates and limits
-    private static final Decimal SOCIAL_SECURITY_RATE = 0.062; // 6.20%
-    private static final Decimal MEDICARE_RATE = 0.0145; // 1.45%
-    private static final Decimal STANDARD_DEDUCTION_SINGLE = 13850; // 2023 standard deduction
-    
-    // 2023 Federal tax brackets for single filers
-    private static final List<TaxBracket> TAX_BRACKETS = new List<TaxBracket>{
-        new TaxBracket(0, 11000, 0.10),
-        new TaxBracket(11000, 44725, 0.12),
-        new TaxBracket(44725, 95375, 0.22),
-        new TaxBracket(95375, 182050, 0.24),
-        new TaxBracket(182050, 231250, 0.32),
-        new TaxBracket(231250, 578125, 0.35),
-        new TaxBracket(578125, Decimal.valueOf('999999999'), 0.37)
-    };
+    // Rates come from Tax_Configuration__mdt, the same source the Salary Calculator uses,
+    // so saved records and on-screen estimates always agree.
+    private static TaxRates rates {
+        get {
+            if (rates == null) {
+                rates = new TaxRates(TaxConfigurationService.getActiveTaxConfiguration());
+            }
+            return rates;
+        }
+        set;
+    }
     
     /**
      * @description Calculates take-home pay for job applications with salary
@@ -64,7 +60,7 @@ public with sharing class SalaryCalculationService {
     }
     
     /**
-     * @description Calculates federal income tax using 2023 tax brackets
+     * @description Calculates federal income tax using the active tax year's brackets
      * @param grossIncome Gross annual income
      * @return Federal income tax amount
      */
@@ -74,7 +70,7 @@ public with sharing class SalaryCalculationService {
         }
         
         // Apply standard deduction
-        Decimal taxableIncome = Math.max(0, grossIncome - STANDARD_DEDUCTION_SINGLE);
+        Decimal taxableIncome = Math.max(0, grossIncome - rates.standardDeduction);
         
         if (taxableIncome <= 0) {
             return 0;
@@ -83,7 +79,7 @@ public with sharing class SalaryCalculationService {
         Decimal totalTax = 0;
         Decimal remainingIncome = taxableIncome;
         
-        for (TaxBracket bracket : TAX_BRACKETS) {
+        for (TaxBracket bracket : rates.brackets) {
             if (remainingIncome <= 0) {
                 break;
             }
@@ -110,11 +106,9 @@ public with sharing class SalaryCalculationService {
             return 0;
         }
         
-        // 2023 Social Security wage base limit
-        Decimal wageBaseLimit = 160200;
-        Decimal taxableWages = Math.min(grossIncome, wageBaseLimit);
+        Decimal taxableWages = Math.min(grossIncome, rates.socialSecurityWageBase);
         
-        return (taxableWages * SOCIAL_SECURITY_RATE).setScale(2);
+        return (taxableWages * rates.socialSecurityRate).setScale(2);
     }
     
     /**
@@ -127,7 +121,7 @@ public with sharing class SalaryCalculationService {
             return 0;
         }
 
-        return (grossIncome * MEDICARE_RATE).setScale(2);
+        return (grossIncome * rates.medicareRate).setScale(2);
     }
 
     /**
@@ -178,6 +172,41 @@ public with sharing class SalaryCalculationService {
             System.debug('Error in calculateSalaryBreakdown: ' + e.getMessage());
             throw new AuraHandledException('Error calculating salary breakdown: ' + e.getMessage());
         }
+    }
+    
+    /**
+     * @description Typed view of the map returned by TaxConfigurationService
+     */
+    private class TaxRates {
+        public Decimal standardDeduction;
+        public Decimal socialSecurityRate;
+        public Decimal socialSecurityWageBase;
+        public Decimal medicareRate;
+        public List<TaxBracket> brackets = new List<TaxBracket>();
+        
+        public TaxRates(Map<String, Object> config) {
+            this.standardDeduction = toDecimal(config.get('standardDeduction'));
+            this.socialSecurityRate = toDecimal(config.get('socialSecurityRate'));
+            this.socialSecurityWageBase = toDecimal(config.get('socialSecurityWageBase'));
+            this.medicareRate = toDecimal(config.get('medicareRate'));
+            for (Object item : (List<Object>) config.get('taxBrackets')) {
+                Map<String, Object> bracket = (Map<String, Object>) item;
+                this.brackets.add(new TaxBracket(
+                    toDecimal(bracket.get('min')),
+                    toDecimal(bracket.get('max')),
+                    toDecimal(bracket.get('rate'))
+                ));
+            }
+        }
+    }
+    
+    /**
+     * @description Converts a configuration number, which may arrive as Integer, Double or Decimal
+     * @param value Number from the configuration map
+     * @return The value as a Decimal
+     */
+    private static Decimal toDecimal(Object value) {
+        return Decimal.valueOf(String.valueOf(value));
     }
     
     /**
