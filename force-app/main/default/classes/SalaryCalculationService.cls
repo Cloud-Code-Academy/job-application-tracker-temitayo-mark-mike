@@ -1,26 +1,28 @@
 /**
  * @description Service class for calculating take-home pay including tax deductions
- * Implements 2023 US Federal tax brackets, Social Security, and Medicare calculations
+ * Federal brackets, deduction, Social Security and Medicare values come from
+ * TaxConfigurationService (Tax_Configuration__mdt), the same source the salaryCalculator LWC uses
  * @author Temitayo Oluwalade
  * @date 2024
  */
 public with sharing class SalaryCalculationService {
     
-    // 2023 Tax rates and limits
-    private static final Decimal SOCIAL_SECURITY_RATE = 0.062; // 6.20%
-    private static final Decimal MEDICARE_RATE = 0.0145; // 1.45%
-    private static final Decimal STANDARD_DEDUCTION_SINGLE = 13850; // 2023 standard deduction
-    
-    // 2023 Federal tax brackets for single filers
-    private static final List<TaxBracket> TAX_BRACKETS = new List<TaxBracket>{
-        new TaxBracket(0, 11000, 0.10),
-        new TaxBracket(11000, 44725, 0.12),
-        new TaxBracket(44725, 95375, 0.22),
-        new TaxBracket(95375, 182050, 0.24),
-        new TaxBracket(182050, 231250, 0.32),
-        new TaxBracket(231250, 578125, 0.35),
-        new TaxBracket(578125, Decimal.valueOf('999999999'), 0.37)
-    };
+    // Tax rules for this transaction. Loaded once, on first use, so a bulk trigger
+    // costs at most one query however many records it processes.
+    private static TaxRules cachedRules;
+
+    /**
+     * @description Returns the active tax rules, reading them on first use only.
+     *              TaxConfigurationService supplies its built-in defaults when the
+     *              Custom Metadata record is missing or unusable.
+     * @return Tax rules shared by every calculation in this transaction
+     */
+    private static TaxRules getRules() {
+        if (cachedRules == null) {
+            cachedRules = new TaxRules(TaxConfigurationService.getActiveTaxConfiguration());
+        }
+        return cachedRules;
+    }
     
     /**
      * @description Calculates take-home pay for job applications with salary
@@ -44,10 +46,10 @@ public with sharing class SalaryCalculationService {
         // Calculate federal income tax
         Decimal federalTax = calculateFederalIncomeTax(grossSalary);
         
-        // Calculate Social Security tax (6.20% up to wage base limit)
+        // Calculate Social Security tax (up to wage base limit)
         Decimal socialSecurityTax = calculateSocialSecurityTax(grossSalary);
         
-        // Calculate Medicare tax (1.45% on all income)
+        // Calculate Medicare tax (on all income)
         Decimal medicareTax = calculateMedicareTax(grossSalary);
         
         // Calculate take-home pay
@@ -64,7 +66,7 @@ public with sharing class SalaryCalculationService {
     }
     
     /**
-     * @description Calculates federal income tax using 2023 tax brackets
+     * @description Calculates federal income tax using the active tax brackets
      * @param grossIncome Gross annual income
      * @return Federal income tax amount
      */
@@ -73,8 +75,10 @@ public with sharing class SalaryCalculationService {
             return 0;
         }
         
+        TaxRules rules = getRules();
+        
         // Apply standard deduction
-        Decimal taxableIncome = Math.max(0, grossIncome - STANDARD_DEDUCTION_SINGLE);
+        Decimal taxableIncome = Math.max(0, grossIncome - rules.standardDeduction);
         
         if (taxableIncome <= 0) {
             return 0;
@@ -83,7 +87,7 @@ public with sharing class SalaryCalculationService {
         Decimal totalTax = 0;
         Decimal remainingIncome = taxableIncome;
         
-        for (TaxBracket bracket : TAX_BRACKETS) {
+        for (TaxBracket bracket : rules.brackets) {
             if (remainingIncome <= 0) {
                 break;
             }
@@ -97,11 +101,11 @@ public with sharing class SalaryCalculationService {
             }
         }
         
-        return totalTax.setScale(2);
+        return roundToCents(totalTax);
     }
     
     /**
-     * @description Calculates Social Security tax (6.20% up to wage base)
+     * @description Calculates Social Security tax (up to wage base)
      * @param grossIncome Gross annual income
      * @return Social Security tax amount
      */
@@ -110,15 +114,14 @@ public with sharing class SalaryCalculationService {
             return 0;
         }
         
-        // 2023 Social Security wage base limit
-        Decimal wageBaseLimit = 160200;
-        Decimal taxableWages = Math.min(grossIncome, wageBaseLimit);
+        TaxRules rules = getRules();
+        Decimal taxableWages = Math.min(grossIncome, rules.socialSecurityWageBase);
         
-        return (taxableWages * SOCIAL_SECURITY_RATE).setScale(2);
+        return roundToCents(taxableWages * rules.socialSecurityRate);
     }
     
     /**
-     * @description Calculates Medicare tax (1.45% on all income)
+     * @description Calculates Medicare tax (on all income)
      * @param grossIncome Gross annual income
      * @return Medicare tax amount
      */
@@ -127,7 +130,15 @@ public with sharing class SalaryCalculationService {
             return 0;
         }
 
-        return (grossIncome * MEDICARE_RATE).setScale(2);
+        return roundToCents(grossIncome * getRules().medicareRate);
+    }
+
+    /**
+     * @description Rounds half up, like Math.round in the salaryCalculator LWC.
+     *              The setScale default is half-even, which can differ by a cent.
+     */
+    private static Decimal roundToCents(Decimal amount) {
+        return amount.setScale(2, RoundingMode.HALF_UP);
     }
 
     /**
@@ -177,6 +188,33 @@ public with sharing class SalaryCalculationService {
         } catch (Exception e) {
             System.debug('Error in calculateSalaryBreakdown: ' + e.getMessage());
             throw new AuraHandledException('Error calculating salary breakdown: ' + e.getMessage());
+        }
+    }
+    
+    /**
+     * @description Typed copy of the TaxConfigurationService configuration map
+     */
+    private class TaxRules {
+        public Decimal standardDeduction;
+        public Decimal socialSecurityRate;
+        public Decimal socialSecurityWageBase;
+        public Decimal medicareRate;
+        public List<TaxBracket> brackets = new List<TaxBracket>();
+        
+        public TaxRules(Map<String, Object> config) {
+            this.standardDeduction = TaxConfigurationService.toDecimal(config.get('standardDeduction'));
+            this.socialSecurityRate = TaxConfigurationService.toDecimal(config.get('socialSecurityRate'));
+            this.socialSecurityWageBase = TaxConfigurationService.toDecimal(config.get('socialSecurityWageBase'));
+            this.medicareRate = TaxConfigurationService.toDecimal(config.get('medicareRate'));
+            
+            for (Object item : (List<Object>) config.get('taxBrackets')) {
+                Map<String, Object> bracket = (Map<String, Object>) item;
+                this.brackets.add(new TaxBracket(
+                    TaxConfigurationService.toDecimal(bracket.get('min')),
+                    TaxConfigurationService.toDecimal(bracket.get('max')),
+                    TaxConfigurationService.toDecimal(bracket.get('rate'))
+                ));
+            }
         }
     }
     
