@@ -360,4 +360,40 @@ private inherited sharing class InterviewFeedbackServiceTest {
             System.assertEquals('Test message', e.getMessage(), 'Should preserve exception message');
         }
     }
+
+    @isTest
+    static void mobileFeedbackCreatesRecordAndCompetencies() {
+        Job_Application__c app = TestDataFactory.createJobApplication(true);
+        String payload = JSON.serialize(new Map<String, Object>{
+            'jobApplicationId' => app.Id,
+            'interviewType' => 'Technical Interview',
+            'interviewDate' => Datetime.now(),
+            'overallRating' => 5,
+            'competencyRatings' => new List<Object>{
+                new Map<String, Object>{ 'name' => 'Communication', 'rating' => 3 }
+            }
+        });
+        
+        Interview_Feedback__c created = InterviewFeedbackService.createInterviewFeedback(payload);
+        
+        Interview_Feedback__c saved = [
+            SELECT Overall_Rating__c, Communication_Rating__c, Feedback_Status__c,
+                   (SELECT Rating__c FROM Competency_Ratings__r)
+            FROM Interview_Feedback__c WHERE Id = :created.Id
+        ];
+        System.assertEquals(5, saved.Overall_Rating__c, 'The rating the user chose is kept');
+        System.assertEquals(3, saved.Communication_Rating__c);
+        System.assertEquals('Submitted', saved.Feedback_Status__c);
+        System.assertEquals(1, saved.Competency_Ratings__r.size());
+    }
+    
+    @isTest
+    static void attachmentsAreLimitedToMedia() {
+        try {
+            InterviewFeedbackService.uploadFeedbackAttachment(null, 'x.exe', 'AAAA', 'application/octet-stream');
+            System.assert(false, 'Expected an exception');
+        } catch (AuraHandledException e) {
+            System.assertNotEquals(null, e);
+        }
+    }
 }

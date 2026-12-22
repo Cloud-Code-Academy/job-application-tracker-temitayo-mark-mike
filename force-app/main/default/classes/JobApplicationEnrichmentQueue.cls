@@ -60,7 +60,7 @@ public inherited sharing class JobApplicationEnrichmentQueue implements Queueabl
         Map<String, Object> enrichmentConfig
     ) {
         this.jobApplicationIds = jobApplicationIds != null ? jobApplicationIds : new List<Id>();
-        this.enrichmentType = enrichmentType != null ? enrichmentType : EnrichmentType.FULL_ENRICHMENT;
+        this.enrichmentType = enrichmentType != null ? enrichmentType : JobApplicationEnrichmentQueue.EnrichmentType.FULL_ENRICHMENT;
         this.maxRetries = maxRetries != null ? maxRetries : 3;
         this.currentRetry = 0;
         this.enrichmentConfig = enrichmentConfig != null ? enrichmentConfig : new Map<String, Object>();
@@ -127,7 +127,7 @@ public inherited sharing class JobApplicationEnrichmentQueue implements Queueabl
         ];
         
         for (Job_Application__c jobApp : jobApps) {
-            EnrichmentResult result = new EnrichmentResult(jobApp.Id, EnrichmentType.COMPANY_DATA);
+            EnrichmentResult result = new EnrichmentResult(jobApp.Id, JobApplicationEnrichmentQueue.EnrichmentType.COMPANY_DATA);
             Long startTime = System.currentTimeMillis();
             
             try {
@@ -168,7 +168,7 @@ public inherited sharing class JobApplicationEnrichmentQueue implements Queueabl
         ];
         
         for (Job_Application__c jobApp : jobApps) {
-            EnrichmentResult result = new EnrichmentResult(jobApp.Id, EnrichmentType.SALARY_BENCHMARK);
+            EnrichmentResult result = new EnrichmentResult(jobApp.Id, JobApplicationEnrichmentQueue.EnrichmentType.SALARY_BENCHMARK);
             Long startTime = System.currentTimeMillis();
             
             try {
@@ -216,7 +216,7 @@ public inherited sharing class JobApplicationEnrichmentQueue implements Queueabl
         
         // Update each Job Application with market insights
         for (Job_Application__c jobApp : jobApps) {
-            EnrichmentResult result = new EnrichmentResult(jobApp.Id, EnrichmentType.MARKET_ANALYSIS);
+            EnrichmentResult result = new EnrichmentResult(jobApp.Id, JobApplicationEnrichmentQueue.EnrichmentType.MARKET_ANALYSIS);
             Long startTime = System.currentTimeMillis();
             
             try {
@@ -336,7 +336,7 @@ public inherited sharing class JobApplicationEnrichmentQueue implements Queueabl
             // Create retry queue with incremented retry count
             JobApplicationEnrichmentQueue retryQueue = new JobApplicationEnrichmentQueue(
                 jobApplicationIds,
-                EnrichmentType.RETRY_FAILED,
+                JobApplicationEnrichmentQueue.EnrichmentType.RETRY_FAILED,
                 maxRetries,
                 enrichmentConfig
             );
@@ -358,11 +358,11 @@ public inherited sharing class JobApplicationEnrichmentQueue implements Queueabl
      */
     private void chainNextEnrichmentType(QueueableContext context) {
         // Example: After company enrichment, chain salary enrichment
-        if (enrichmentType == EnrichmentType.COMPANY_DATA) {
+        if (enrichmentType == JobApplicationEnrichmentQueue.EnrichmentType.COMPANY_DATA) {
             try {
                 JobApplicationEnrichmentQueue nextQueue = new JobApplicationEnrichmentQueue(
                     jobApplicationIds,
-                    EnrichmentType.SALARY_BENCHMARK,
+                    JobApplicationEnrichmentQueue.EnrichmentType.SALARY_BENCHMARK,
                     maxRetries,
                     enrichmentConfig
                 );

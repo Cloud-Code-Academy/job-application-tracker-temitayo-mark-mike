@@ -143,14 +143,8 @@ public with sharing class ExecutiveReportingService {
             // Success metrics
             qbr.put('successMetrics', getQuarterlySuccessMetrics(quarterlyApps));
             
-            // Industry analysis
-            qbr.put('industryAnalysis', getIndustryAnalysis(quarterlyApps));
-            
             // Salary trends
             qbr.put('salaryTrends', getQuarterlySalaryTrends(quarterlyApps));
-            
-            // Goals and targets
-            qbr.put('goalsAnalysis', getGoalsAnalysis(quarterlyApps, quarter));
             
             return qbr;
             
@@ -273,10 +267,14 @@ public with sharing class ExecutiveReportingService {
             }
         }
         
-        // Calculate time to response (placeholder - would need additional fields)
-        velocity.put('averageResponseTime', 5.2); // Days
-        velocity.put('averageInterviewTime', 12.5); // Days from application to interview
-        velocity.put('averageOfferTime', 25.8); // Days from application to offer
+        // Measured from status history; null when there is nothing to measure yet
+        List<ApplicationVelocityService.StatusChange> changes = ApplicationVelocityService.getStatusChanges(applications);
+        velocity.put('averageResponseTime', ApplicationVelocityService.averageDaysToStatus(
+            applications, changes, ApplicationVelocityService.RESPONSE_STATUSES));
+        velocity.put('averageInterviewTime', ApplicationVelocityService.averageDaysToStatus(
+            applications, changes, ApplicationVelocityService.INTERVIEW_STATUSES));
+        velocity.put('averageOfferTime', ApplicationVelocityService.averageDaysToStatus(
+            applications, changes, ApplicationVelocityService.OFFER_STATUSES));
         
         return velocity;
     }
@@ -419,56 +417,113 @@ public with sharing class ExecutiveReportingService {
         }
     }
     
-    // Placeholder methods for complex calculations
     private static List<Map<String, Object>> getDailyBreakdown(List<Job_Application__c> apps, Date startDate, Date endDate) {
-        // Implementation would create daily application counts
-        return new List<Map<String, Object>>();
+        Map<Date, Integer> counts = new Map<Date, Integer>();
+        for (Job_Application__c app : apps) {
+            Integer seen = counts.get(app.Application_Date__c);
+            counts.put(app.Application_Date__c, seen == null ? 1 : seen + 1);
+        }
+        List<Map<String, Object>> days = new List<Map<String, Object>>();
+        for (Date day = startDate; day <= endDate; day = day.addDays(1)) {
+            days.add(new Map<String, Object>{
+                'date' => day,
+                'count' => counts.containsKey(day) ? counts.get(day) : 0
+            });
+        }
+        return days;
     }
     
     private static Map<String, Object> getStatusDistribution(List<Job_Application__c> apps) {
-        // Implementation would calculate status percentages
-        return new Map<String, Object>();
+        Map<String, Object> distribution = new Map<String, Object>();
+        for (Job_Application__c app : apps) {
+            Object seen = distribution.get(app.Status__c);
+            distribution.put(app.Status__c, seen == null ? 1 : (Integer) seen + 1);
+        }
+        return distribution;
     }
     
     private static List<Map<String, Object>> getTopCompanies(List<Job_Application__c> apps) {
-        // Implementation would rank companies by application count
-        return new List<Map<String, Object>>();
+        return getTopEntries(countByField(apps, Job_Application__c.Company_Name__c), 5);
     }
     
     private static List<Map<String, Object>> getTopPositions(List<Job_Application__c> apps) {
-        // Implementation would rank positions by application count
-        return new List<Map<String, Object>>();
+        return getTopEntries(countByField(apps, Job_Application__c.Position_Title__c), 5);
+    }
+    
+    private static Map<String, Integer> countByField(List<Job_Application__c> apps, SObjectField field) {
+        Map<String, Integer> counts = new Map<String, Integer>();
+        for (Job_Application__c app : apps) {
+            String key = (String) app.get(field);
+            if (key != null) {
+                counts.put(key, counts.containsKey(key) ? counts.get(key) + 1 : 1);
+            }
+        }
+        return counts;
     }
     
     private static Map<String, Object> getMonthOverMonthComparison(Integer year, Integer month) {
-        // Implementation would compare with previous month
-        return new Map<String, Object>();
+        Date startDate = Date.newInstance(year, month, 1);
+        Integer current = countApplications(startDate, startDate.addMonths(1));
+        Integer previous = countApplications(startDate.addMonths(-1), startDate);
+        return new Map<String, Object>{
+            'current' => current,
+            'previous' => previous,
+            'growth' => calculateGrowthRate(current, previous)
+        };
+    }
+    
+    private static Integer countApplications(Date startDate, Date endDateExclusive) {
+        return [
+            SELECT COUNT()
+            FROM Job_Application__c
+            WHERE OwnerId = :UserInfo.getUserId()
+            AND Application_Date__c >= :startDate
+            AND Application_Date__c < :endDateExclusive
+        ];
     }
     
     private static List<Map<String, Object>> getQuarterlyMonthlyBreakdown(List<Job_Application__c> apps, Date startDate) {
-        // Implementation would break down quarter by months
-        return new List<Map<String, Object>>();
+        List<Map<String, Object>> months = new List<Map<String, Object>>();
+        for (Integer i = 0; i < 3; i++) {
+            Date monthStart = startDate.addMonths(i);
+            Integer count = 0;
+            for (Job_Application__c app : apps) {
+                if (app.Application_Date__c >= monthStart && app.Application_Date__c < monthStart.addMonths(1)) {
+                    count++;
+                }
+            }
+            months.add(new Map<String, Object>{
+                'month' => monthStart.month() + '/' + monthStart.year(),
+                'count' => count
+            });
+        }
+        return months;
     }
     
     private static Map<String, Object> getQuarterlySuccessMetrics(List<Job_Application__c> apps) {
-        // Implementation would calculate quarterly success rates
-        return new Map<String, Object>();
-    }
-    
-    private static Map<String, Object> getIndustryAnalysis(List<Job_Application__c> apps) {
-        // Implementation would analyze by industry
-        return new Map<String, Object>();
+        Map<String, Object> funnel = calculateConversionFunnel(apps);
+        return new Map<String, Object>{
+            'interviewRate' => funnel.get('applicationToInterview'),
+            'successRate' => funnel.get('overallSuccessRate'),
+            'offers' => getStatusCount(apps, 'Accepted')
+        };
     }
     
     private static Map<String, Object> getQuarterlySalaryTrends(List<Job_Application__c> apps) {
-        // Implementation would analyze salary trends
-        return new Map<String, Object>();
+        List<Decimal> salaries = new List<Decimal>();
+        for (Job_Application__c app : apps) {
+            if (app.Salary__c != null && app.Salary__c > 0) {
+                salaries.add(app.Salary__c);
+            }
+        }
+        if (salaries.isEmpty()) {
+            return new Map<String, Object>();
+        }
+        salaries.sort();
+        return new Map<String, Object>{
+            'median' => getMedian(salaries),
+            'minimum' => salaries[0],
+            'maximum' => salaries[salaries.size() - 1]
+        };
     }
-    
-    private static Map<String, Object> getGoalsAnalysis(List<Job_Application__c> apps, Integer quarter) {
-        // Implementation would compare against goals
-        return new Map<String, Object>();
-    }
-    
-
 }

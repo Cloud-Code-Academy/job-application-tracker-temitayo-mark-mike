@@ -105,7 +105,7 @@ public inherited sharing class ApplicationAnalyticsServiceTest {
         // Verify pipeline data
         List<Object> pipeline = (List<Object>)analytics.get('pipeline');
         System.assertNotEquals(null, pipeline, 'Pipeline should not be null');
-        System.assertEquals(5, pipeline.size(), 'Pipeline should have 5 stages');
+        System.assertEquals(7, pipeline.size(), 'Pipeline should have one stage per status');
         
         // Verify salary analytics
         System.assert(analytics.containsKey('averageSalary'), 'Should contain average salary');
@@ -275,7 +275,7 @@ public inherited sharing class ApplicationAnalyticsServiceTest {
         List<Object> pipeline = (List<Object>)analytics.get('pipeline');
         
         // Verify pipeline structure
-        System.assertEquals(5, pipeline.size(), 'Pipeline should have 5 stages');
+        System.assertEquals(7, pipeline.size(), 'Pipeline should have one stage per status');
         
         List<String> expectedStages = new List<String>{'Applied', 'Interviewing', 'Negotiating', 'Accepted', 'Closed'};
         
@@ -316,5 +316,35 @@ public inherited sharing class ApplicationAnalyticsServiceTest {
             System.assert(firstActivity.containsKey('status'), 'Activity should have status');
             System.assert(firstActivity.containsKey('lastModified'), 'Activity should have lastModified');
         }
+    }
+
+    @isTest
+    static void statsCountResponsesAgainstSubmittedApplications() {
+        delete [SELECT Id FROM Job_Application__c];
+        TestDataFactory.createJobApplications(1, 'Saved', true);
+        TestDataFactory.createJobApplications(2, 'Applied', true);
+        TestDataFactory.createJobApplications(1, 'Interviewing', true);
+        
+        Map<String, Object> stats = ApplicationAnalyticsService.getJobApplicationStats('all');
+        
+        System.assertEquals(4, stats.get('totalApplications'));
+        System.assertEquals(3, stats.get('submittedApplications'), 'Saved is not submitted yet');
+        System.assertEquals(1, stats.get('responsesReceived'));
+        System.assertEquals(2, ApplicationAnalyticsService.getRecentApplications(2).size());
+    }
+    
+    @isTest
+    static void followUpsSkipClosedAndDistant() {
+        delete [SELECT Id FROM Job_Application__c];
+        List<Job_Application__c> apps = TestDataFactory.createJobApplications(3, 'Applied', false);
+        apps[0].Follow_Up_Date__c = Date.today().addDays(-1);
+        apps[1].Follow_Up_Date__c = Date.today().addDays(30);
+        apps[2].Follow_Up_Date__c = Date.today();
+        apps[2].Status__c = 'Closed';
+        insert apps;
+        
+        List<Job_Application__c> followUps = ApplicationAnalyticsService.getFollowUps();
+        System.assertEquals(1, followUps.size());
+        System.assertEquals(apps[0].Id, followUps[0].Id);
     }
 }

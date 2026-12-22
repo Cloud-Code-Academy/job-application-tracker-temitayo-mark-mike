@@ -2,21 +2,21 @@ import { LightningElement, api, wire } from 'lwc';
 import { ShowToastEvent } from 'lightning/platformShowToastEvent';
 import { getPicklistValues } from 'lightning/uiObjectInfoApi';
 import { getObjectInfo } from 'lightning/uiObjectInfoApi';
-import { refreshApex } from '@salesforce/apex';
 import createInterviewFeedback from '@salesforce/apex/InterviewFeedbackService.createInterviewFeedback';
 import getJobApplications from '@salesforce/apex/InterviewFeedbackService.getJobApplicationsForUser';
 import uploadFeedbackAttachment from '@salesforce/apex/InterviewFeedbackService.uploadFeedbackAttachment';
+import { reduceError } from 'c/trackerUtils';
 import INTERVIEW_FEEDBACK_OBJECT from '@salesforce/schema/Interview_Feedback__c';
 import INTERVIEW_TYPE_FIELD from '@salesforce/schema/Interview_Feedback__c.Interview_Type__c';
-import userId from '@salesforce/user/Id';
 
 export default class MobileFeedbackCapture extends LightningElement {
     // Public Properties
     @api jobApplicationId;
     @api interviewType = '';
-    @api enableOfflineMode = true;
-    @api enableVoiceMemos = true;
-    @api enablePhotoAttachments = true;
+    // App Builder turns these on by default (see the meta file); LWC booleans must default to false
+    @api enableOfflineMode;
+    @api enableVoiceMemos;
+    @api enablePhotoAttachments;
     @api enableLocationCapture = false;
     @api maxPhotos = 5;
     @api maxVoiceMemoLength = 300;
@@ -44,7 +44,6 @@ export default class MobileFeedbackCapture extends LightningElement {
     hasVoiceMemo = false;
     hasLocation = false;
     isOffline = false;
-    hasPendingSync = false;
     showToast = false;
     toastMessage = '';
     toastVariant = 'info';
@@ -96,7 +95,7 @@ export default class MobileFeedbackCapture extends LightningElement {
         }
     }
 
-    @wire(getJobApplications, { userId: userId })
+    @wire(getJobApplications)
     wiredJobApplications({ error, data }) {
         if (data) {
             this.jobApplicationOptions = data.map(app => ({
@@ -107,7 +106,7 @@ export default class MobileFeedbackCapture extends LightningElement {
             // Pre-select if jobApplicationId is provided
             if (this.jobApplicationId) {
                 this.selectedJobApplicationId = this.jobApplicationId;
-                this.feedbackData.jobApplicationId = this.jobApplicationId;
+                this.updateFeedback({ jobApplicationId: this.jobApplicationId });
             }
         } else if (error) {
             console.error('Error loading job applications:', error);
@@ -123,11 +122,11 @@ export default class MobileFeedbackCapture extends LightningElement {
         
         // Pre-fill interview type if provided
         if (this.interviewType) {
-            this.feedbackData.interviewType = this.interviewType;
+            this.updateFeedback({ interviewType: this.interviewType });
         }
         
         // Set default interview date to now
-        this.feedbackData.interviewDate = new Date().toISOString().slice(0, 16);
+        this.updateFeedback({ interviewDate: new Date().toISOString() });
     }
 
     disconnectedCallback() {
@@ -176,6 +175,14 @@ export default class MobileFeedbackCapture extends LightningElement {
         }
     }
 
+    get cannotProceed() {
+        return !this.canProceedToNext;
+    }
+
+    get voiceMemoSummary() {
+        return this.hasVoiceMemo ? 'Yes' : 'No';
+    }
+
     get canAddMorePhotos() {
         return this.attachedPhotos.length < this.maxPhotos;
     }
@@ -212,6 +219,10 @@ export default class MobileFeedbackCapture extends LightningElement {
         return iconMap[this.toastVariant] || 'utility:info';
     }
 
+    get hasPendingSync() {
+        return this.offlineStorage.length > 0;
+    }
+
     get hasOfflineData() {
         return this.offlineStorage.length > 0;
     }
@@ -227,23 +238,23 @@ export default class MobileFeedbackCapture extends LightningElement {
     // Event Handlers
     handleJobApplicationChange(event) {
         this.selectedJobApplicationId = event.detail.value;
-        this.feedbackData.jobApplicationId = event.detail.value;
+        this.updateFeedback({ jobApplicationId: event.detail.value });
     }
 
     handleInterviewTypeChange(event) {
-        this.feedbackData.interviewType = event.detail.value;
+        this.updateFeedback({ interviewType: event.detail.value });
     }
 
     handleInterviewDateChange(event) {
-        this.feedbackData.interviewDate = event.detail.value;
+        this.updateFeedback({ interviewDate: event.detail.value });
     }
 
     handleQuickNotesChange(event) {
-        this.feedbackData.quickNotes = event.detail.value;
+        this.updateFeedback({ quickNotes: event.detail.value });
     }
 
     handleOverallRatingChange(event) {
-        this.feedbackData.overallRating = parseFloat(event.target.value);
+        this.updateFeedback({ overallRating: parseFloat(event.target.value) });
         this.updateSliderFill(event.target);
     }
 
@@ -273,7 +284,7 @@ export default class MobileFeedbackCapture extends LightningElement {
         this.updateSliderFill(event.target);
     }
 
-    handleSliderTouchEnd(event) {
+    handleSliderTouchEnd() {
         // Additional haptic feedback on release
         if (navigator.vibrate) {
             navigator.vibrate(20);
@@ -319,7 +330,7 @@ export default class MobileFeedbackCapture extends LightningElement {
             };
             
             this.mediaRecorder.onstop = () => {
-                this.voiceBlob = new Blob(this.audioChunks, { type: 'audio/wav' });
+                this.voiceBlob = new Blob(this.audioChunks, { type: this.mediaRecorder.mimeType || 'audio/webm' });
                 this.hasVoiceMemo = true;
                 this.voiceMemoLength = Math.floor((Date.now() - this.recordingStartTime) / 1000);
                 stream.getTracks().forEach(track => track.stop());
@@ -395,7 +406,7 @@ export default class MobileFeedbackCapture extends LightningElement {
 
     // Photo Methods
     triggerPhotoUpload() {
-        const input = this.template.querySelector('[lwc\\:ref="photoInput"]');
+        const input = this.refs.photoInput;
         if (input) {
             input.click();
         }
@@ -432,7 +443,7 @@ export default class MobileFeedbackCapture extends LightningElement {
     }
 
     deletePhoto(event) {
-        const photoId = parseInt(event.target.dataset.photoId);
+        const photoId = parseInt(event.target.dataset.photoId, 10);
         this.attachedPhotos = this.attachedPhotos.filter(photo => photo.id !== photoId);
         this.showToastMessage('Photo removed', 'info');
     }
@@ -481,6 +492,7 @@ export default class MobileFeedbackCapture extends LightningElement {
                     case error.TIMEOUT:
                         message = 'Location request timed out.';
                         break;
+                    default:
                 }
                 
                 this.showToastMessage(message, 'error');
@@ -498,8 +510,10 @@ export default class MobileFeedbackCapture extends LightningElement {
             
             if (response.ok) {
                 const data = await response.json();
-                this.locationData.address = data.display_name || 
-                    `${data.city || ''} ${data.principalSubdivision || ''} ${data.countryName || ''}`.trim();
+                this.locationData = {
+                    ...this.locationData,
+                    address: [data.city, data.principalSubdivision, data.countryName].filter(Boolean).join(', ')
+                };
             }
         } catch (error) {
             console.error('Reverse geocoding failed:', error);
@@ -519,23 +533,25 @@ export default class MobileFeedbackCapture extends LightningElement {
         this.loadingMessage = this.isOffline ? 'Saving offline...' : 'Submitting feedback...';
         
         try {
-            const feedbackRecord = this.prepareFeedbackRecord();
+            const feedbackRecord = await this.prepareFeedbackRecord();
             
             if (this.isOffline) {
-                await this.saveOffline(feedbackRecord);
+                this.saveOffline(feedbackRecord);
             } else {
                 await this.submitOnline(feedbackRecord);
+                this.showToastMessage('Feedback submitted successfully!', 'success');
             }
+            this.resetForm();
             
         } catch (error) {
             console.error('Submit error:', error);
-            this.showToastMessage('Failed to save feedback', 'error');
+            this.showToastMessage(reduceError(error), 'error');
         } finally {
             this.isSubmitting = false;
         }
     }
 
-    prepareFeedbackRecord() {
+    async prepareFeedbackRecord() {
         const selectedQuickFeedback = this.quickFeedbackOptions
             .filter(option => option.selected === 'brand')
             .map(option => option.label);
@@ -548,86 +564,68 @@ export default class MobileFeedbackCapture extends LightningElement {
             strengths: selectedQuickFeedback.join('; '),
             areasForImprovement: this.feedbackData.quickNotes,
             additionalComments: `Quick feedback: ${selectedQuickFeedback.join(', ')}`,
-            competencyRatings: this.competencyRatings,
-            attachments: {
-                photos: this.attachedPhotos,
-                voiceMemo: this.voiceBlob,
-                location: this.hasLocation ? this.locationData : null
-            }
+            competencyRatings: this.competencyRatings.map(({ name, rating }) => ({ name, rating })),
+            attachments: await this.collectAttachments()
         };
     }
 
-    async submitOnline(feedbackRecord) {
-        try {
-            // Create the feedback record
-            const result = await createInterviewFeedback({
-                feedbackData: JSON.stringify(feedbackRecord)
+    /** Plain base64 records, so the same shape can be uploaded now or stored offline. */
+    async collectAttachments() {
+        const attachments = this.attachedPhotos.map((photo) => ({
+            fileName: photo.name,
+            contentType: photo.file.type,
+            base64Data: photo.url.split(',')[1]
+        }));
+        if (this.voiceBlob) {
+            const contentType = this.voiceBlob.type.split(';')[0];
+            attachments.push({
+                fileName: `voice-memo-${Date.now()}.${contentType.split('/')[1]}`,
+                contentType,
+                base64Data: await this.readAsBase64(this.voiceBlob)
             });
-            
-            // Upload attachments if any
-            if (this.attachedPhotos.length > 0 || this.voiceBlob) {
-                await this.uploadAttachments(result.Id);
-            }
-            
-            this.showToastMessage('Feedback submitted successfully!', 'success');
-            this.resetForm();
-            
-        } catch (error) {
-            throw new Error(`Online submission failed: ${error.message}`);
         }
+        return attachments;
     }
 
-    async saveOffline(feedbackRecord) {
-        const offlineRecord = {
-            id: Date.now(),
-            timestamp: new Date().toISOString(),
-            data: feedbackRecord,
-            synced: false
-        };
-        
-        this.offlineStorage.push(offlineRecord);
-        this.saveToLocalStorage();
-        this.hasPendingSync = true;
-        
-        this.showToastMessage('Feedback saved offline. Will sync when online.', 'success');
-        this.resetForm();
+    readAsBase64(blob) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result.split(',')[1]);
+            reader.onerror = () => reject(reader.error);
+            reader.readAsDataURL(blob);
+        });
     }
 
-    async uploadAttachments(feedbackId) {
-        const uploadPromises = [];
-        
-        // Upload photos
-        for (const photo of this.attachedPhotos) {
-            const base64Data = photo.url.split(',')[1];
-            uploadPromises.push(
-                uploadFeedbackAttachment({
-                    feedbackId: feedbackId,
-                    fileName: photo.name,
-                    base64Data: base64Data,
-                    contentType: photo.file.type
+    async submitOnline({ attachments = [], ...feedbackRecord }) {
+        const saved = await createInterviewFeedback({ feedbackData: JSON.stringify(feedbackRecord) });
+        const uploads = await Promise.allSettled(
+            attachments.map((attachment) => uploadFeedbackAttachment({ feedbackId: saved.Id, ...attachment }))
+        );
+        // The feedback itself is saved, so report lost files without inviting a duplicate submit
+        const failed = uploads.filter((upload) => upload.status === 'rejected').length;
+        if (failed) {
+            this.dispatchEvent(
+                new ShowToastEvent({
+                    title: 'Some files were not attached',
+                    message: `Your feedback was saved, but ${failed} file(s) could not be uploaded.`,
+                    variant: 'warning'
                 })
             );
         }
-        
-        // Upload voice memo
-        if (this.voiceBlob) {
-            const reader = new FileReader();
-            reader.onload = async () => {
-                const base64Data = reader.result.split(',')[1];
-                await uploadFeedbackAttachment({
-                    feedbackId: feedbackId,
-                    fileName: `voice_memo_${Date.now()}.wav`,
-                    base64Data: base64Data,
-                    contentType: 'audio/wav'
-                });
-            };
-            reader.readAsDataURL(this.voiceBlob);
-        }
-        
-        await Promise.all(uploadPromises);
+    }
+
+    saveOffline(feedbackRecord) {
+        this.offlineStorage = [...this.offlineStorage, { id: Date.now(), data: feedbackRecord }];
+        // Throws when storage is full, which keeps the form as it is
+        this.saveToLocalStorage();
+        this.showToastMessage('Feedback saved offline. Will sync when online.', 'success');
     }
 
     // Utility Methods
+    updateFeedback(changes) {
+        this.feedbackData = { ...this.feedbackData, ...changes };
+    }
+
     initializeComponent() {
         this.currentStep = this.steps[0];
         this.stepIndex = 0;
@@ -646,16 +644,17 @@ export default class MobileFeedbackCapture extends LightningElement {
     setupOfflineDetection() {
         this.isOffline = !navigator.onLine;
         
-        window.addEventListener('online', () => {
+        this.onlineListener = () => {
             this.isOffline = false;
             this.showToastMessage('Back online', 'success');
             this.syncOfflineData();
-        });
-        
-        window.addEventListener('offline', () => {
+        };
+        this.offlineListener = () => {
             this.isOffline = true;
             this.showToastMessage('You are offline. Data will be saved locally.', 'warning');
-        });
+        };
+        window.addEventListener('online', this.onlineListener);
+        window.addEventListener('offline', this.offlineListener);
     }
 
     loadOfflineData() {
@@ -663,7 +662,6 @@ export default class MobileFeedbackCapture extends LightningElement {
             const stored = localStorage.getItem('mobileFeedbackOffline');
             if (stored) {
                 this.offlineStorage = JSON.parse(stored);
-                this.hasPendingSync = this.offlineStorage.some(record => !record.synced);
             }
         } catch (error) {
             console.error('Error loading offline data:', error);
@@ -671,33 +669,25 @@ export default class MobileFeedbackCapture extends LightningElement {
     }
 
     saveToLocalStorage() {
-        try {
-            localStorage.setItem('mobileFeedbackOffline', JSON.stringify(this.offlineStorage));
-        } catch (error) {
-            console.error('Error saving to localStorage:', error);
-        }
+        localStorage.setItem('mobileFeedbackOffline', JSON.stringify(this.offlineStorage));
     }
 
     async syncOfflineData() {
-        if (!this.hasPendingSync || this.isOffline) return;
-        
-        const unsyncedRecords = this.offlineStorage.filter(record => !record.synced);
-        
-        for (const record of unsyncedRecords) {
-            try {
-                await this.submitOnline(record.data);
-                record.synced = true;
-            } catch (error) {
-                console.error('Sync failed for record:', record.id, error);
-                break; // Stop syncing on first failure
+        if (!this.hasPendingSync || this.isOffline || this.isSyncing) return;
+        this.isSyncing = true;
+        try {
+            // One at a time, dropping each as it saves, so a failure never re-sends the earlier ones
+            while (this.offlineStorage.length) {
+                // eslint-disable-next-line no-await-in-loop
+                await this.submitOnline(this.offlineStorage[0].data);
+                this.offlineStorage = this.offlineStorage.slice(1);
+                this.saveToLocalStorage();
             }
-        }
-        
-        this.saveToLocalStorage();
-        this.hasPendingSync = this.offlineStorage.some(record => !record.synced);
-        
-        if (!this.hasPendingSync) {
             this.showToastMessage('All offline data synced successfully', 'success');
+        } catch (error) {
+            this.showToastMessage(`Some feedback is still waiting to sync. ${reduceError(error)}`, 'error');
+        } finally {
+            this.isSyncing = false;
         }
     }
 
@@ -711,6 +701,7 @@ export default class MobileFeedbackCapture extends LightningElement {
     }
 
     startRecordingTimer() {
+        // eslint-disable-next-line @lwc/lwc/no-async-operation
         this.recordingInterval = setInterval(() => {
             const elapsed = Math.floor((Date.now() - this.recordingStartTime) / 1000);
             const minutes = Math.floor(elapsed / 60).toString().padStart(2, '0');
@@ -742,7 +733,7 @@ export default class MobileFeedbackCapture extends LightningElement {
         this.feedbackData = {
             jobApplicationId: '',
             interviewType: '',
-            interviewDate: new Date().toISOString().slice(0, 16),
+            interviewDate: new Date().toISOString(),
             overallRating: 3,
             quickNotes: '',
             strengths: '',
@@ -773,6 +764,7 @@ export default class MobileFeedbackCapture extends LightningElement {
         this.showToast = true;
         
         // Auto-hide after 3 seconds
+        // eslint-disable-next-line @lwc/lwc/no-async-operation
         setTimeout(() => {
             this.hideToast();
         }, 3000);
@@ -783,6 +775,8 @@ export default class MobileFeedbackCapture extends LightningElement {
     }
 
     cleanup() {
+        window.removeEventListener('online', this.onlineListener);
+        window.removeEventListener('offline', this.offlineListener);
         this.stopRecordingTimer();
         
         if (this.mediaRecorder && this.isRecording) {

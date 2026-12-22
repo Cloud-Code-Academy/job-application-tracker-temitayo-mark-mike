@@ -267,7 +267,7 @@ private inherited sharing class InterviewAnalyticsServiceTest {
         System.assertNotEquals(null, benchmark.comparisons, 'Benchmark comparisons should exist');
         
         if (benchmark.comparisons != null && !benchmark.comparisons.isEmpty()) {
-            for (InterviewAnalyticsService.BenchmarkComparison.TypeComparison comp : benchmark.comparisons) {
+            for (InterviewAnalyticsService.TypeComparison comp : benchmark.comparisons) {
                 System.assertNotEquals(null, comp.interviewType, 'Interview type should be specified');
                 System.assert(comp.userAverage >= 1.0 && comp.userAverage <= 5.0, 'User average should be valid');
                 System.assert(comp.industryBenchmark >= 1.0 && comp.industryBenchmark <= 5.0, 'Benchmark should be valid');
@@ -300,7 +300,7 @@ private inherited sharing class InterviewAnalyticsServiceTest {
                      'Success probability should be valid percentage');
         
         if (prediction.typeSuccessProbabilities != null) {
-            for (InterviewAnalyticsService.PredictiveAnalytics.TypeProbability typeProb : prediction.typeSuccessProbabilities) {
+            for (InterviewAnalyticsService.TypeProbability typeProb : prediction.typeSuccessProbabilities) {
                 System.assertNotEquals(null, typeProb.interviewType, 'Interview type should be specified');
                 System.assert(typeProb.successProbability >= 0 && typeProb.successProbability <= 100,
                              'Type success probability should be valid percentage');

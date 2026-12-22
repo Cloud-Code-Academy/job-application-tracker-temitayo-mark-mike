@@ -179,7 +179,7 @@ public inherited sharing class FeedbackSharingService {
         sharedData.interviewRound = feedback.Interview_Round__c;
         sharedData.interviewType = feedback.Interview_Type__c;
         sharedData.interviewerName = feedback.Interviewer_Name__c;
-        sharedData.interviewDate = feedback.Interview_Date__c;
+        sharedData.interviewDate = feedback.Interview_Date__c?.date();
         sharedData.overallRating = feedback.Overall_Rating__c;
         sharedData.technicalRating = feedback.Technical_Rating__c;
         sharedData.communicationRating = feedback.Communication_Rating__c;
@@ -430,7 +430,7 @@ public inherited sharing class FeedbackSharingService {
      * @description Generates a cryptographically secure token
      * @return String Secure random token
      */
-    private static String generateSecureToken() {
+    public static String generateSecureToken() {
         String chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
         String token = '';
         

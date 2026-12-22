@@ -15,11 +15,10 @@ public inherited sharing class InterviewFeedbackMigrationBatch implements Databa
      */
     public Database.QueryLocator start(Database.BatchableContext bc) {
         return Database.getQueryLocator([
-            SELECT Id, Name, Interview_Notes__c, Interview_Date__c, 
-                   Status__c, Company__c, Position_Title__c
+            SELECT Id, Name, Notes__c, Last_Interview_Date__c, 
+                   Status__c, Company_Name__c, Position_Title__c
             FROM Job_Application__c 
-            WHERE Interview_Notes__c != null
-            AND Id NOT IN (
+            WHERE Id NOT IN (
                 SELECT Job_Application__c 
                 FROM Interview_Feedback__c 
                 WHERE Job_Application__c != null

@@ -58,6 +58,8 @@
                                 </label>
                                 <div class="slds-form-element__control">
                                     <lightning-combobox
+                                        label="Job application"
+                                        variant="label-hidden"
                                         name="jobApplication"
                                         value={selectedJobApplicationId}
                                         placeholder="Select job application..."
@@ -77,6 +79,8 @@
                                 </label>
                                 <div class="slds-form-element__control">
                                     <lightning-radio-group
+                                        label="Interview type"
+                                        variant="label-hidden"
                                         name="interviewType"
                                         value={feedbackData.interviewType}
                                         options={interviewTypeOptions}
@@ -96,6 +100,8 @@
                                 <div class="slds-form-element__control">
                                     <lightning-input
                                         type="datetime-local"
+                                        label="Interview date"
+                                        variant="label-hidden"
                                         name="interviewDate"
                                         value={feedbackData.interviewDate}
                                         onchange={handleInterviewDateChange}
@@ -112,6 +118,8 @@
                                 </label>
                                 <div class="slds-form-element__control">
                                     <lightning-textarea
+                                        label="Quick notes"
+                                        variant="label-hidden"
                                         name="quickNotes"
                                         value={feedbackData.quickNotes}
                                         placeholder="Tap to add quick notes..."
@@ -452,7 +460,7 @@
                                 <h4 class="slds-text-body_regular slds-text-color_default slds-m-bottom_small">Attachments</h4>
                                 <div class="review-item">
                                     <span class="review-label">Voice Memo:</span>
-                                    <span class="review-value">{hasVoiceMemo ? 'Yes' : 'No'}</span>
+                                    <span class="review-value">{voiceMemoSummary}</span>
                                 </div>
                                 <div class="review-item">
                                     <span class="review-label">Photos:</span>
@@ -496,7 +504,7 @@
                             icon-name="utility:chevronright"
                             icon-position="right"
                             onclick={handleNext}
-                            disabled={!canProceedToNext}
+                            disabled={cannotProceed}
                             class="nav-button">
                         </lightning-button>
                     </template>

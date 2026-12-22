@@ -19,10 +19,9 @@ public inherited sharing class InterviewFeedbackTestDataFactory {
             Position_Title__c = positionTitle,
             Status__c = status,
             Application_Date__c = Date.today().addDays(-30),
-            Job_Description__c = 'Test job description for software engineering position',
+            Description__c = 'Test job description for software engineering position',
             Location__c = 'Remote',
-            Salary__c = 120000,
-            Employment_Type__c = 'Full-time'
+            Salary__c = 120000
         );
     }
     
@@ -219,5 +218,35 @@ public inherited sharing class InterviewFeedbackTestDataFactory {
             ));
         }
         return users;
+    }
+
+    public static Interview_Feedback__c createInterviewFeedback(Id jobApplicationId, String interviewType, Decimal overallRating) {
+        Interview_Feedback__c feedback = createInterviewFeedback(jobApplicationId, interviewType, overallRating, DateTime.now().addDays(-1));
+        feedback.Interview_Round__c = 'Round 1';
+        return feedback;
+    }
+    
+    public static Interview_Feedback__c createInterviewFeedback(Id jobApplicationId, String interviewType, String interviewRound, DateTime interviewDate) {
+        Interview_Feedback__c feedback = createInterviewFeedback(jobApplicationId, interviewType, 4.0, interviewDate);
+        feedback.Interview_Round__c = interviewRound;
+        return feedback;
+    }
+    
+    public static List<Interview_Feedback__c> createMultipleFeedback(Id jobApplicationId, Integer count) {
+        List<Interview_Feedback__c> feedbacks = new List<Interview_Feedback__c>();
+        for (Integer i = 0; i < count; i++) {
+            Interview_Feedback__c feedback = createInterviewFeedback(jobApplicationId);
+            feedback.Interview_Round__c = 'Round ' + (i + 1);
+            feedbacks.add(feedback);
+        }
+        return feedbacks;
+    }
+    
+    public static Competency_Rating__c createCompetencyRating(Id feedbackId) {
+        return createCompetencyRatings(feedbackId, new List<String>{ 'Technical Skills' })[0];
+    }
+    
+    public static Feedback_Share__c createFeedbackShare(Id feedbackId) {
+        return createFeedbackShare(feedbackId, 'mentor@test.com', 'Read Only', DateTime.now().addDays(7));
     }
 }

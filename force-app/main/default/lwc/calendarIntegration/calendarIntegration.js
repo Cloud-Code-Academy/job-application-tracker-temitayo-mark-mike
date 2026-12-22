@@ -1,531 +1,337 @@
 import { LightningElement, api, wire } from 'lwc';
-import { getRecord } from 'lightning/uiRecordApi';
+import { createRecord, getRecord } from 'lightning/uiRecordApi';
+import { NavigationMixin } from 'lightning/navigation';
 import { ShowToastEvent } from 'lightning/platformShowToastEvent';
-import { createRecord } from 'lightning/uiRecordApi';
 import { refreshApex } from '@salesforce/apex';
 import getUpcomingInterviews from '@salesforce/apex/InterviewCalendarService.getUpcomingInterviews';
 import getPastInterviews from '@salesforce/apex/InterviewCalendarService.getPastInterviews';
+import getOpenApplications from '@salesforce/apex/InterviewCalendarService.getOpenApplications';
+import findConflicts from '@salesforce/apex/InterviewCalendarService.findConflicts';
+import { daysFromToday, formatDate, reduceError, relativeDay } from 'c/trackerUtils';
 
-// Job Application fields
 import COMPANY_NAME_FIELD from '@salesforce/schema/Job_Application__c.Company_Name__c';
 import POSITION_TITLE_FIELD from '@salesforce/schema/Job_Application__c.Position_Title__c';
-import STATUS_FIELD from '@salesforce/schema/Job_Application__c.Status__c';
 
-// Event object and fields
-import EVENT_OBJECT from '@salesforce/schema/Event';
-import SUBJECT_FIELD from '@salesforce/schema/Event.Subject';
-import START_DATETIME_FIELD from '@salesforce/schema/Event.StartDateTime';
-import END_DATETIME_FIELD from '@salesforce/schema/Event.EndDateTime';
-import DESCRIPTION_FIELD from '@salesforce/schema/Event.Description';
-import LOCATION_FIELD from '@salesforce/schema/Event.Location';
-import WHAT_ID_FIELD from '@salesforce/schema/Event.WhatId';
+const HOUR_MS = 3600000;
+const SUGGESTED_HOURS = [10, 14];
+const SUGGESTED_DAYS = 3;
+const timeOf = (value) => new Date(value).getTime();
+const toOptions = (labels) => labels.map((label) => ({ label, value: label }));
 
-const JOB_APPLICATION_FIELDS = [
-    COMPANY_NAME_FIELD,
-    POSITION_TITLE_FIELD,
-    STATUS_FIELD
-];
+export default class CalendarIntegration extends NavigationMixin(LightningElement) {
+    @api recordId;
 
-export default class CalendarIntegration extends LightningElement {
-    @api recordId; // Job Application record ID
-    
-    // Component state
+    // Start and end are kept as ISO timestamps, the format lightning-input reads and returns.
+    // A value without an offset would be read as UTC and shown hours away from what was picked.
+    timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+    applicationId;
     eventSubject = '';
     startDateTime = '';
     endDateTime = '';
     description = '';
     location = '';
     interviewType = '';
-    isProcessing = false;
-    showSuccessMessage = false;
-    validationMessages = [];
-    conflictCheckResults = [];
-    jobApplicationData = null;
 
-    // Interview calendar data
+    isProcessing = false;
+    messages = [];
+    conflicts = [];
+    recordApplication;
+    openApplications = [];
     upcomingInterviews = [];
     pastInterviews = [];
-    _wiredUpcoming;
-    _wiredPast;
-    activeCalendarTab = 'upcoming';
+    calendarError;
+    activeTab = 'upcoming';
+    subjectEdited = false;
+    wiredUpcomingResult;
 
-    // Wire upcoming interviews
+    interviewTypeOptions = toOptions([
+        'Phone Screen',
+        'Video Interview',
+        'Technical Interview',
+        'Panel Interview',
+        'Final Interview',
+        'Informal Interview'
+    ]);
+    locationOptions = toOptions([
+        'Zoom',
+        'Microsoft Teams',
+        'Google Meet',
+        'Phone Call',
+        'Company Office',
+        'Coffee Shop',
+        'Other'
+    ]);
+
     @wire(getUpcomingInterviews)
     wiredUpcoming(result) {
-        this._wiredUpcoming = result;
+        this.wiredUpcomingResult = result;
         if (result.data) {
-            this.upcomingInterviews = result.data.map(evt => this.formatInterviewEvent(evt));
+            this.upcomingInterviews = result.data.map((event) => this.toInterview(event));
+            this.calendarError = undefined;
         } else if (result.error) {
-            console.error('Error loading upcoming interviews:', result.error);
+            this.calendarError = `Your interviews could not be loaded. ${reduceError(result.error)}`;
         }
     }
 
-    // Wire past interviews
     @wire(getPastInterviews)
-    wiredPast(result) {
-        this._wiredPast = result;
-        if (result.data) {
-            this.pastInterviews = result.data.map(evt => this.formatInterviewEvent(evt));
-        } else if (result.error) {
-            console.error('Error loading past interviews:', result.error);
+    wiredPast({ data }) {
+        this.pastInterviews = (data || []).map((event) => this.toInterview(event));
+    }
+
+    @wire(getOpenApplications)
+    wiredApplications({ data }) {
+        this.openApplications = data || [];
+    }
+
+    @wire(getRecord, { recordId: '$recordId', fields: [COMPANY_NAME_FIELD, POSITION_TITLE_FIELD] })
+    wiredRecord({ data, error }) {
+        if (data) {
+            this.recordApplication = {
+                company: data.fields[COMPANY_NAME_FIELD.fieldApiName].value,
+                position: data.fields[POSITION_TITLE_FIELD.fieldApiName].value
+            };
+            this.suggestSubject();
+        } else if (error) {
+            this.showToast('Application could not be loaded', reduceError(error), 'error');
         }
     }
 
-    get hasUpcomingInterviews() {
-        return this.upcomingInterviews && this.upcomingInterviews.length > 0;
+    get showApplicationPicker() {
+        return !this.recordId;
     }
 
-    get hasPastInterviews() {
-        return this.pastInterviews && this.pastInterviews.length > 0;
+    get headerText() {
+        return this.recordApplication
+            ? `${this.recordApplication.position} at ${this.recordApplication.company}`
+            : 'Schedule interviews and see what is coming up';
     }
 
-    get showUpcomingTab() {
-        return this.activeCalendarTab === 'upcoming';
+    get applicationOptions() {
+        return this.openApplications.map((app) => ({
+            label: `${app.Company_Name__c}: ${app.Position_Title__c}`,
+            value: app.Id
+        }));
     }
 
-    get showPastTab() {
-        return this.activeCalendarTab === 'past';
+    get selectedApplication() {
+        if (this.recordApplication) return this.recordApplication;
+        const app = this.openApplications.find((item) => item.Id === this.applicationId);
+        return app && { company: app.Company_Name__c, position: app.Position_Title__c };
     }
 
-    get upcomingTabClass() {
-        return 'calendar-tab' + (this.activeCalendarTab === 'upcoming' ? ' active' : '');
-    }
-
-    get pastTabClass() {
-        return 'calendar-tab' + (this.activeCalendarTab === 'past' ? ' active' : '');
-    }
-
-    get upcomingCount() {
-        return this.upcomingInterviews ? this.upcomingInterviews.length : 0;
-    }
-
-    get pastCount() {
-        return this.pastInterviews ? this.pastInterviews.length : 0;
-    }
-
-    handleCalendarTabClick(event) {
-        this.activeCalendarTab = event.currentTarget.dataset.tab;
-    }
-
-    formatInterviewEvent(evt) {
-        const start = new Date(evt.startTime);
-        const end = new Date(evt.endTime);
-        const now = new Date();
-        const diffMs = start - now;
-        const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-        const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
-
-        let timeLabel;
-        if (diffDays > 1) {
-            timeLabel = `In ${diffDays} days`;
-        } else if (diffDays === 1) {
-            timeLabel = 'Tomorrow';
-        } else if (diffHours > 0) {
-            timeLabel = `In ${diffHours}h`;
-        } else if (diffMs > 0) {
-            timeLabel = 'Starting soon';
-        } else {
-            const pastDays = Math.abs(diffDays);
-            timeLabel = pastDays === 0 ? 'Today' : pastDays === 1 ? 'Yesterday' : `${pastDays} days ago`;
+    /** 10 AM and 2 PM on the next business days. */
+    get timeSuggestions() {
+        const slots = [];
+        const day = new Date();
+        for (let businessDays = 0; businessDays < SUGGESTED_DAYS; ) {
+            day.setDate(day.getDate() + 1);
+            if (day.getDay() !== 0 && day.getDay() !== 6) {
+                businessDays += 1;
+                SUGGESTED_HOURS.forEach((hour) => {
+                    const start = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour);
+                    const value = start.toISOString();
+                    const isSelected = timeOf(value) === timeOf(this.startDateTime);
+                    slots.push({
+                        start: value,
+                        isSelected: String(isSelected),
+                        cssClass: `chip${isSelected ? ' chip-selected' : ''}`,
+                        label: `${formatDate(value, { weekday: 'short', month: 'short', day: 'numeric' })}, ${hour > 12 ? hour - 12 : hour} ${hour < 12 ? 'AM' : 'PM'}`
+                    });
+                });
+            }
         }
+        return slots;
+    }
 
-        const dateStr = start.toLocaleDateString('en-US', {
-            weekday: 'short', month: 'short', day: 'numeric'
-        });
-        const timeStr = start.toLocaleTimeString('en-US', {
-            hour: 'numeric', minute: '2-digit'
-        });
-        const endTimeStr = end.toLocaleTimeString('en-US', {
-            hour: 'numeric', minute: '2-digit'
-        });
+    get tabs() {
+        return [
+            { name: 'upcoming', label: `Upcoming (${this.upcomingInterviews.length})` },
+            { name: 'past', label: `Last 30 days (${this.pastInterviews.length})` }
+        ].map((tab) => ({ ...tab, selected: String(tab.name === this.activeTab) }));
+    }
 
-        // Determine urgency class
-        let urgencyClass = 'event-card';
-        if (diffMs > 0 && diffDays <= 1) {
-            urgencyClass += ' event-urgent';
-        } else if (diffMs > 0 && diffDays <= 3) {
-            urgencyClass += ' event-soon';
-        }
+    get visibleInterviews() {
+        return this.activeTab === 'upcoming' ? this.upcomingInterviews : this.pastInterviews;
+    }
 
+    get emptyTitle() {
+        return this.activeTab === 'upcoming' ? 'No interviews scheduled' : 'No interviews in the last 30 days';
+    }
+
+    toInterview(event) {
+        const days = daysFromToday(event.startTime);
+        const time = (value) =>
+            new Date(value).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
         return {
-            id: evt.id,
-            subject: evt.subject,
-            dateLabel: dateStr,
-            timeRange: `${timeStr} – ${endTimeStr}`,
-            timeLabel: timeLabel,
-            location: evt.location || 'No location set',
-            relatedName: evt.relatedRecordName,
-            relatedId: evt.relatedRecordId,
-            urgencyClass: urgencyClass
+            id: event.id,
+            subject: event.subject,
+            location: event.location || 'No location set',
+            dateLabel: formatDate(event.startTime, { weekday: 'short', month: 'short', day: 'numeric' }),
+            timeRange: `${time(event.startTime)} to ${time(event.endTime)}`,
+            when: relativeDay(event.startTime),
+            whenClass: `row-meta${days === 0 || days === 1 ? ' is-soon' : ''}`
         };
     }
 
-    // Interview type options
-    interviewTypeOptions = [
-        { label: 'Phone Screen', value: 'phone_screen' },
-        { label: 'Video Interview', value: 'video_interview' },
-        { label: 'Technical Interview', value: 'technical_interview' },
-        { label: 'Panel Interview', value: 'panel_interview' },
-        { label: 'Final Interview', value: 'final_interview' },
-        { label: 'Informal Chat', value: 'informal_chat' }
-    ];
-
-    // Location/Platform options
-    locationOptions = [
-        { label: 'Zoom', value: 'Zoom' },
-        { label: 'Microsoft Teams', value: 'Microsoft Teams' },
-        { label: 'Google Meet', value: 'Google Meet' },
-        { label: 'Phone Call', value: 'Phone Call' },
-        { label: 'Company Office', value: 'Company Office' },
-        { label: 'Coffee Shop', value: 'Coffee Shop' },
-        { label: 'Other', value: 'Other' }
-    ];
-
-    // Wire to get Job Application data
-    @wire(getRecord, { recordId: '$recordId', fields: JOB_APPLICATION_FIELDS })
-    wiredJobApplication({ error, data }) {
-        if (data) {
-            this.jobApplicationData = {
-                Company_Name__c: data.fields.Company_Name__c.value,
-                Position_Title__c: data.fields.Position_Title__c.value,
-                Status__c: data.fields.Status__c.value
-            };
-            
-            // Auto-populate subject if not already set
-            if (!this.eventSubject && this.jobApplicationData) {
-                this.eventSubject = `Interview - ${this.jobApplicationData.Position_Title__c} at ${this.jobApplicationData.Company_Name__c}`;
-            }
-        } else if (error) {
-            this.showToast('Error', 'Failed to load job application data', 'error');
-            console.error('Error loading job application:', error);
-        }
+    handleTabClick(event) {
+        this.activeTab = event.currentTarget.dataset.tab;
     }
 
-    // Computed property for time suggestions
-    get timeSuggestions() {
-        const suggestions = [];
-        const now = new Date();
-        
-        // Generate suggestions for next 5 business days
-        for (let i = 1; i <= 5; i++) {
-            const date = new Date(now);
-            date.setDate(date.getDate() + i);
-            
-            // Skip weekends
-            if (date.getDay() === 0 || date.getDay() === 6) {
-                continue;
-            }
-            
-            // Morning slot (10:00 AM)
-            const morningStart = new Date(date);
-            morningStart.setHours(10, 0, 0, 0);
-            const morningEnd = new Date(morningStart);
-            morningEnd.setHours(11, 0, 0, 0);
-            
-            // Afternoon slot (2:00 PM)
-            const afternoonStart = new Date(date);
-            afternoonStart.setHours(14, 0, 0, 0);
-            const afternoonEnd = new Date(afternoonStart);
-            afternoonEnd.setHours(15, 0, 0, 0);
-            
-            suggestions.push({
-                id: `morning-${i}`,
-                label: `${this.formatDateShort(date)} 10:00 AM`,
-                startDateTime: this.formatDateTimeLocal(morningStart),
-                endDateTime: this.formatDateTimeLocal(morningEnd)
-            });
-            
-            suggestions.push({
-                id: `afternoon-${i}`,
-                label: `${this.formatDateShort(date)} 2:00 PM`,
-                startDateTime: this.formatDateTimeLocal(afternoonStart),
-                endDateTime: this.formatDateTimeLocal(afternoonEnd)
-            });
-        }
-        
-        return suggestions.slice(0, 8); // Limit to 8 suggestions
+    handleFieldChange(event) {
+        this[event.target.name] = event.detail.value;
     }
 
-    // Event handlers
-    handleSubjectChange(event) {
-        this.eventSubject = event.target.value;
-        this.clearValidationMessages();
-    }
-
-    handleStartDateTimeChange(event) {
-        this.startDateTime = event.target.value;
-        this.autoSetEndDateTime();
-        this.clearValidationMessages();
-    }
-
-    handleEndDateTimeChange(event) {
-        this.endDateTime = event.target.value;
-        this.clearValidationMessages();
-    }
-
-    handleDescriptionChange(event) {
-        this.description = event.target.value;
-    }
-
-    handleLocationChange(event) {
-        this.location = event.target.value;
+    handleApplicationChange(event) {
+        this.applicationId = event.detail.value;
+        this.suggestSubject();
     }
 
     handleInterviewTypeChange(event) {
-        this.interviewType = event.target.value;
-        this.updateSubjectWithType();
+        this.interviewType = event.detail.value;
+        this.suggestSubject();
+    }
+
+    handleSubjectChange(event) {
+        this.eventSubject = event.detail.value;
+        this.subjectEdited = Boolean(this.eventSubject);
+    }
+
+    handleStartDateTimeChange(event) {
+        this.setStart(event.detail.value);
+    }
+
+    handleEndDateTimeChange(event) {
+        this.endDateTime = event.detail.value;
+        this.clearResults();
     }
 
     handleTimeSuggestionClick(event) {
-        const startDateTime = event.target.dataset.start;
-        const endDateTime = event.target.dataset.end;
-        
-        this.startDateTime = startDateTime;
-        this.endDateTime = endDateTime;
-        this.clearValidationMessages();
-    }
-
-    handleCheckAvailability() {
-        if (!this.validateBasicFields()) {
-            return;
-        }
-        
-        // Simulate availability check (in real implementation, this would query existing events)
-        this.isProcessing = true;
-        
-        setTimeout(() => {
-            this.performAvailabilityCheck();
-            this.isProcessing = false;
-        }, 1000);
+        this.setStart(event.currentTarget.dataset.start);
     }
 
     handleClearForm() {
-        this.eventSubject = this.jobApplicationData ? 
-            `Interview - ${this.jobApplicationData.Position_Title__c} at ${this.jobApplicationData.Company_Name__c}` : '';
+        this.applicationId = undefined;
         this.startDateTime = '';
         this.endDateTime = '';
         this.description = '';
         this.location = '';
         this.interviewType = '';
-        this.validationMessages = [];
-        this.conflictCheckResults = [];
-        this.showSuccessMessage = false;
+        this.eventSubject = '';
+        this.subjectEdited = false;
+        this.clearResults();
+        this.suggestSubject();
     }
 
-    async handleScheduleInterview() {
-        if (!this.validateAllFields()) {
-            return;
-        }
-
+    async handleCheckAvailability() {
+        if (!this.validate({ timesOnly: true })) return;
         this.isProcessing = true;
-        this.showSuccessMessage = false;
-
         try {
-            // Prepare event record
-            const eventRecord = {
-                apiName: EVENT_OBJECT.objectApiName,
-                fields: {
-                    [SUBJECT_FIELD.fieldApiName]: this.eventSubject,
-                    [START_DATETIME_FIELD.fieldApiName]: this.startDateTime,
-                    [END_DATETIME_FIELD.fieldApiName]: this.endDateTime,
-                    [DESCRIPTION_FIELD.fieldApiName]: this.buildEventDescription(),
-                    [LOCATION_FIELD.fieldApiName]: this.location,
-                    [WHAT_ID_FIELD.fieldApiName]: this.recordId
-                }
-            };
-
-            // Create the event
-            const result = await createRecord(eventRecord);
-            
-            this.showSuccessMessage = true;
-            this.showToast('Success', 'Interview scheduled successfully!', 'success');
-
-            // Refresh interview lists
-            refreshApex(this._wiredUpcoming);
-            refreshApex(this._wiredPast);
-            
-            // Clear form after successful creation
-            setTimeout(() => {
-                this.handleClearForm();
-            }, 3000);
-
-        } catch (error) {
-            console.error('Error creating event:', error);
-            
-            // Parse validation errors from the server
-            if (error.body && error.body.fieldErrors) {
-                this.parseServerValidationErrors(error.body.fieldErrors);
-            } else if (error.body && error.body.message) {
-                this.addValidationMessage('error', error.body.message);
-            } else {
-                this.showToast('Error', 'Failed to schedule interview. Please try again.', 'error');
+            if (await this.isTimeFree()) {
+                this.addMessage('success', 'You are free at this time.');
             }
+        } catch (error) {
+            this.addMessage('error', reduceError(error));
         } finally {
             this.isProcessing = false;
         }
     }
 
-    // Utility methods
-    autoSetEndDateTime() {
-        if (this.startDateTime) {
-            const start = new Date(this.startDateTime);
-            const end = new Date(start.getTime() + (60 * 60 * 1000)); // Add 1 hour
-            this.endDateTime = this.formatDateTimeLocal(end);
+    async handleScheduleInterview() {
+        if (!this.validate()) return;
+        this.isProcessing = true;
+        try {
+            if (!(await this.isTimeFree())) return;
+            const fields = {
+                WhatId: this.recordId || this.applicationId,
+                Subject: this.eventSubject,
+                StartDateTime: this.startDateTime,
+                EndDateTime: this.endDateTime,
+                Description: this.description,
+                Location: this.location
+            };
+            await createRecord({ apiName: 'Event', fields });
+            this.showToast('Interview scheduled', `Added to your calendar for ${relativeDay(fields.StartDateTime).toLowerCase()}.`, 'success');
+            this.handleClearForm();
+            this.activeTab = 'upcoming';
+            await refreshApex(this.wiredUpcomingResult);
+        } catch (error) {
+            this.addMessage('error', reduceError(error));
+        } finally {
+            this.isProcessing = false;
         }
     }
 
-    updateSubjectWithType() {
-        if (this.interviewType && this.jobApplicationData) {
-            const typeLabel = this.interviewTypeOptions.find(opt => opt.value === this.interviewType)?.label;
-            this.eventSubject = `${typeLabel} - ${this.jobApplicationData.Position_Title__c} at ${this.jobApplicationData.Company_Name__c}`;
-        }
+    handleOpenEvent(event) {
+        this[NavigationMixin.Navigate]({
+            type: 'standard__recordPage',
+            attributes: { recordId: event.currentTarget.dataset.id, objectApiName: 'Event', actionName: 'view' }
+        });
     }
 
-    buildEventDescription() {
-        let description = this.description || '';
-        
-        if (this.jobApplicationData) {
-            description += `\n\nJob Application Details:`;
-            description += `\nCompany: ${this.jobApplicationData.Company_Name__c}`;
-            description += `\nPosition: ${this.jobApplicationData.Position_Title__c}`;
-            description += `\nStatus: ${this.jobApplicationData.Status__c}`;
-        }
-        
-        if (this.interviewType) {
-            const typeLabel = this.interviewTypeOptions.find(opt => opt.value === this.interviewType)?.label;
-            description += `\nInterview Type: ${typeLabel}`;
-        }
-        
-        return description.trim();
+    setStart(value) {
+        this.startDateTime = value;
+        this.endDateTime = value ? new Date(timeOf(value) + HOUR_MS).toISOString() : '';
+        this.clearResults();
     }
 
-    validateBasicFields() {
-        this.clearValidationMessages();
-        let isValid = true;
-
-        if (!this.eventSubject) {
-            this.addValidationMessage('error', 'Interview subject is required');
-            isValid = false;
-        }
-
-        if (!this.startDateTime) {
-            this.addValidationMessage('error', 'Start date and time is required');
-            isValid = false;
-        }
-
-        if (!this.endDateTime) {
-            this.addValidationMessage('error', 'End date and time is required');
-            isValid = false;
-        }
-
-        return isValid;
+    /** Fills the subject in until the user writes their own. */
+    suggestSubject() {
+        const app = this.selectedApplication;
+        if (this.subjectEdited || !app) return;
+        this.eventSubject = `${this.interviewType || 'Interview'} - ${app.position} at ${app.company}`;
     }
 
-    validateAllFields() {
-        if (!this.validateBasicFields()) {
+    async isTimeFree() {
+        const events = await findConflicts({
+            startTime: this.startDateTime,
+            endTime: this.endDateTime
+        });
+        this.conflicts = events.map((event) => this.toInterview(event));
+        return this.conflicts.length === 0;
+    }
+
+    /** Same limits as EventValidationHandler, checked before the round trip. */
+    validate({ timesOnly = false } = {}) {
+        this.clearResults();
+        if (!timesOnly && !this.recordId && !this.applicationId) {
+            this.addMessage('error', 'Choose the job application this interview is for.');
+        }
+        if (!timesOnly && !this.eventSubject) {
+            this.addMessage('error', 'Enter a subject.');
+        }
+        if (!this.startDateTime || !this.endDateTime) {
+            this.addMessage('error', 'Choose a start and end time.');
             return false;
         }
-
-        let isValid = true;
         const start = new Date(this.startDateTime);
         const end = new Date(this.endDateTime);
-
-        // Validate end time is after start time
-        if (end <= start) {
-            this.addValidationMessage('error', 'End time must be after start time');
-            isValid = false;
+        const minutes = (end - start) / 60000;
+        if (start < new Date()) {
+            this.addMessage('error', 'Choose a time in the future.');
         }
-
-        // Validate not in the past
-        const now = new Date();
-        if (start < now) {
-            this.addValidationMessage('error', 'Cannot schedule interviews in the past');
-            isValid = false;
+        if (minutes < 15 || minutes > 480) {
+            this.addMessage('error', 'An interview must last between 15 minutes and 8 hours.');
         }
-
-        // Validate business hours (8 AM - 6 PM)
-        const startHour = start.getHours();
-        const endHour = end.getHours();
-        if (startHour < 8 || startHour >= 18 || endHour > 18) {
-            this.addValidationMessage('warning', 'Interview is outside business hours (8 AM - 6 PM)');
+        if (start.getDay() === 0 || start.getDay() === 6) {
+            this.addMessage('error', 'Interviews can only be scheduled Monday to Friday.');
         }
-
-        // Validate weekends
-        const dayOfWeek = start.getDay();
-        if (dayOfWeek === 0 || dayOfWeek === 6) {
-            this.addValidationMessage('warning', 'Interview is scheduled on a weekend');
+        if (start.getHours() < 8 || end.getHours() > 18 || start.getHours() >= 18) {
+            this.addMessage('error', 'Interviews must be between 8 AM and 6 PM.');
         }
-
-        return isValid;
+        return this.messages.length === 0;
     }
 
-    performAvailabilityCheck() {
-        // Simulate conflict detection (in real implementation, query existing events)
-        this.conflictCheckResults = [];
-        
-        // For demo purposes, randomly show conflicts
-        if (Math.random() > 0.7) {
-            this.conflictCheckResults = [
-                {
-                    id: 'conflict1',
-                    subject: 'Team Meeting',
-                    startTime: '2:00 PM',
-                    endTime: '3:00 PM'
-                }
-            ];
-            this.addValidationMessage('warning', 'Potential scheduling conflicts detected');
-        } else {
-            this.addValidationMessage('success', 'No scheduling conflicts found');
-        }
+    addMessage(tone, text) {
+        this.messages = [...this.messages, { text, cssClass: `notice notice-${tone}` }];
     }
 
-    parseServerValidationErrors(fieldErrors) {
-        Object.keys(fieldErrors).forEach(field => {
-            fieldErrors[field].forEach(error => {
-                this.addValidationMessage('error', error.message);
-            });
-        });
-    }
-
-    addValidationMessage(type, text) {
-        const cssClass = `slds-notify slds-notify_alert slds-alert_${type}`;
-        this.validationMessages.push({
-            id: Date.now() + Math.random(),
-            type: type.charAt(0).toUpperCase() + type.slice(1),
-            text: text,
-            cssClass: cssClass
-        });
-    }
-
-    clearValidationMessages() {
-        this.validationMessages = [];
-        this.conflictCheckResults = [];
-        this.showSuccessMessage = false;
-    }
-
-    formatDateTimeLocal(date) {
-        const year = date.getFullYear();
-        const month = String(date.getMonth() + 1).padStart(2, '0');
-        const day = String(date.getDate()).padStart(2, '0');
-        const hours = String(date.getHours()).padStart(2, '0');
-        const minutes = String(date.getMinutes()).padStart(2, '0');
-        
-        return `${year}-${month}-${day}T${hours}:${minutes}`;
-    }
-
-    formatDateShort(date) {
-        return date.toLocaleDateString('en-US', { 
-            weekday: 'short', 
-            month: 'short', 
-            day: 'numeric' 
-        });
+    clearResults() {
+        this.messages = [];
+        this.conflicts = [];
     }
 
     showToast(title, message, variant) {
-        this.dispatchEvent(new ShowToastEvent({
-            title,
-            message,
-            variant
-        }));
+        this.dispatchEvent(new ShowToastEvent({ title, message, variant }));
     }
 }

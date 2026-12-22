@@ -78,7 +78,7 @@ public inherited sharing class InterviewFeedbackIntegrationTest {
             FeedbackAnalyticsService.generateDashboardData(UserInfo.getUserId());
         
         System.assertNotEquals(null, dashboardData, 'Dashboard data should be generated');
-        System.assert(dashboardData.totalFeedbacks > 0, 'Should have feedback count');
+        System.assert(dashboardData.totalFeedbackRecords > 0, 'Should have feedback count');
         
         // Step 5: Create sharing link
         String shareLink = FeedbackSharingService.createShareLink(
@@ -93,12 +93,12 @@ public inherited sharing class InterviewFeedbackIntegrationTest {
         
         // Verify Job Application was updated
         Job_Application__c updatedJobApp = [
-            SELECT Id, Interview_Count__c, Average_Interview_Rating__c
+            SELECT Id, Total_Interview_Count__c, Average_Interview_Rating__c
             FROM Job_Application__c 
             WHERE Id = :jobApp.Id
         ];
         
-        System.assertEquals(1, updatedJobApp.Interview_Count__c, 'Interview count should be updated');
+        System.assertEquals(1, updatedJobApp.Total_Interview_Count__c, 'Interview count should be updated');
         System.assertEquals(4, updatedJobApp.Average_Interview_Rating__c, 'Average rating should be calculated');
     }
     
@@ -144,7 +144,7 @@ public inherited sharing class InterviewFeedbackIntegrationTest {
         // Test bulk analytics calculation
         for (Job_Application__c jobApp : jobApps) {
             FeedbackAnalyticsService.CompetencyAnalysis analysis = 
-                FeedbackAnalyticsService.analyzeCompetencies([
+                FeedbackAnalyticsService.analyzeCompetenciesFromFeedback([
                     SELECT Id, Technical_Rating__c, Communication_Rating__c, Overall_Rating__c
                     FROM Interview_Feedback__c 
                     WHERE Job_Application__c = :jobApp.Id
