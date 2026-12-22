@@ -1,330 +1,270 @@
 import { LightningElement, wire } from 'lwc';
 import { NavigationMixin } from 'lightning/navigation';
+import { updateRecord } from 'lightning/uiRecordApi';
+import { ShowToastEvent } from 'lightning/platformShowToastEvent';
+import { refreshApex } from '@salesforce/apex';
 import getApplicationAnalytics from '@salesforce/apex/ApplicationAnalyticsService.getApplicationAnalytics';
-import getExecutiveKPIs from '@salesforce/apex/ExecutiveReportingService.getExecutiveKPIs';
-import Id from '@salesforce/user/Id';
+import getUpcomingFollowUps from '@salesforce/apex/ApplicationAnalyticsService.getUpcomingFollowUps';
+import getUpcomingInterviews from '@salesforce/apex/InterviewCalendarService.getUpcomingInterviews';
+import {
+    daysFromToday,
+    errorMessage,
+    formatCurrency,
+    formatPercent,
+    parseDay,
+    relativeDay,
+    statusClass,
+    toDayValue
+} from 'c/trackerUtils';
+
+const FOLLOW_UP_DAYS = 7;
+const MAX_INTERVIEWS = 4;
 
 export default class JobTrackerHomePage extends NavigationMixin(LightningElement) {
-    userId = Id;
-    isLoading = true;
-    hasError = false;
-    errorMessage = '';
-    currentTime = '';
-    greeting = '';
+    followUpDays = FOLLOW_UP_DAYS;
+    now = new Date();
+    isRetrying = false;
+    isSaving = false;
 
-    // Analytics data
-    totalApplications = 0;
-    activeApplications = 0;
-    interviewRate = 0;
-    successRate = 0;
-    averageSalary = 0;
-    maxSalary = 0;
-    statusBreakdown = [];
-    recentActivity = [];
-    pipeline = [];
+    wiredAnalytics = {};
+    wiredFollowUps = {};
+    wiredInterviews = {};
+    refreshed = new Set();
 
-    // KPI data
-    kpiData = {};
-    hasKpiData = false;
-
-    // Animation counters
-    _animatedTotal = 0;
-    _animatedActive = 0;
-    _animatedInterview = 0;
-    _animatedSuccess = 0;
-
-    // Quick action cards
-    quickActions = [
-        {
-            id: 'new-app',
-            title: 'New Application',
-            description: 'Track a new job opportunity',
-            icon: 'standard:opportunity',
-            gradient: 'gradient-blue',
-            action: 'newApplication'
-        },
-        {
-            id: 'dashboard',
-            title: 'Analytics Dashboard',
-            description: 'Deep dive into your metrics',
-            icon: 'standard:dashboard',
-            gradient: 'gradient-purple',
-            action: 'viewDashboard'
-        },
-        {
-            id: 'calculator',
-            title: 'Salary Calculator',
-            description: 'Compare offers side by side',
-            icon: 'standard:currency',
-            gradient: 'gradient-green',
-            action: 'salaryCalc'
-        },
-        {
-            id: 'calendar',
-            title: 'Interview Calendar',
-            description: 'Upcoming interviews & prep',
-            icon: 'standard:event',
-            gradient: 'gradient-orange',
-            action: 'viewCalendar'
-        }
+    shortcuts = [
+        { label: 'Analytics and board', tab: 'Job_Application_Analytics' },
+        { label: 'Salary calculator', tab: 'Salary_Calculator' },
+        { label: 'Interview calendar', tab: 'Interview_Calendar' }
     ];
 
-    connectedCallback() {
-        this.updateGreeting();
-        this._timeInterval = setInterval(() => this.updateGreeting(), 60000);
-    }
-
-    disconnectedCallback() {
-        if (this._timeInterval) {
-            clearInterval(this._timeInterval);
-        }
-    }
-
-    updateGreeting() {
-        const now = new Date();
-        const hour = now.getHours();
-        if (hour < 12) {
-            this.greeting = 'Good Morning';
-        } else if (hour < 17) {
-            this.greeting = 'Good Afternoon';
-        } else {
-            this.greeting = 'Good Evening';
-        }
-        this.currentTime = now.toLocaleDateString('en-US', {
-            weekday: 'long',
-            year: 'numeric',
-            month: 'long',
-            day: 'numeric'
-        });
-    }
-
     @wire(getApplicationAnalytics)
-    wiredAnalytics(result) {
-        if (result.data) {
-            this.totalApplications = result.data.totalApplications || 0;
-            this.activeApplications = result.data.activeApplications || 0;
-            this.interviewRate = result.data.interviewRate || 0;
-            this.successRate = result.data.successRate || 0;
-            this.averageSalary = result.data.averageSalary || 0;
-            this.maxSalary = result.data.maxSalary || 0;
-            this.statusBreakdown = this.processStatusBreakdown(result.data.statusBreakdown || []);
-            this.recentActivity = this.processRecentActivity(result.data.recentActivity || []);
-            this.pipeline = result.data.pipeline || [];
-            this.isLoading = false;
-            this.hasError = false;
-            this.animateCounters();
-        } else if (result.error) {
-            this.isLoading = false;
-            this.hasError = true;
-            this.errorMessage = result.error.body?.message || 'Unable to load analytics data';
+    handleAnalytics(result) {
+        this.receive('wiredAnalytics', result);
+    }
+
+    @wire(getUpcomingFollowUps, { daysAhead: '$followUpDays' })
+    handleFollowUps(result) {
+        this.receive('wiredFollowUps', result);
+    }
+
+    @wire(getUpcomingInterviews)
+    handleInterviews(result) {
+        this.receive('wiredInterviews', result);
+    }
+
+    /** Shows cached data straight away, then refreshes once to pick up changes made on other pages. */
+    receive(name, result) {
+        this[name] = result;
+        if (result.data && !this.refreshed.has(name)) {
+            this.refreshed.add(name);
+            refreshApex(result);
         }
     }
 
-    @wire(getExecutiveKPIs)
-    wiredKPIs(result) {
-        if (result.data) {
-            this.kpiData = result.data;
-            this.hasKpiData = true;
-        }
+    get today() {
+        return this.now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
     }
 
-    processStatusBreakdown(breakdown) {
-        const colors = {
-            'Saved': '#94a3b8',
-            'Applied': '#3b82f6',
-            'Applying': '#60a5fa',
-            'Interviewing': '#f59e0b',
-            'Negotiating': '#8b5cf6',
-            'Accepted': '#10b981',
-            'Rejected': '#ef4444',
-            'Closed': '#6b7280',
-            'Withdrawn': '#6b7280'
-        };
-        const total = breakdown.reduce((sum, item) => sum + (item.count || 0), 0);
-        return breakdown.map(item => {
-            const status = item.label || item.status || 'Unknown';
+    get greeting() {
+        const hour = this.now.getHours();
+        if (hour < 12) return 'Good morning';
+        return hour < 17 ? 'Good afternoon' : 'Good evening';
+    }
+
+    get isLoading() {
+        return this.isRetrying || (!this.wiredAnalytics.data && !this.wiredAnalytics.error);
+    }
+
+    get loadError() {
+        return this.wiredAnalytics.error ? errorMessage(this.wiredAnalytics.error) : null;
+    }
+
+    get analytics() {
+        return this.wiredAnalytics.data || {};
+    }
+
+    get isEmpty() {
+        return !this.analytics.totalApplications;
+    }
+
+    get summary() {
+        const overdue = this.followUps.filter((item) => item.isOverdue).length;
+        const dueToday = this.followUps.filter((item) => item.isToday).length;
+        const parts = [];
+        if (overdue) {
+            parts.push(`${overdue} overdue follow-up${overdue === 1 ? '' : 's'}`);
+        }
+        if (dueToday) {
+            parts.push(`${dueToday} due today`);
+        }
+        const next = this.interviews[0];
+        if (next) {
+            parts.push(`next on your calendar: ${next.when.toLowerCase()} at ${next.time}`);
+        }
+        if (!parts.length) {
+            return 'Here is where your job search stands.';
+        }
+        const text = parts.join(', ');
+        return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+    }
+
+    get stats() {
+        const data = this.analytics;
+        const submitted = data.submittedApplications || 0;
+        const ofSubmitted = submitted ? `of ${submitted} submitted` : 'Nothing submitted yet';
+        return [
+            { label: 'Active applications', value: data.activeApplications || 0, note: `of ${data.totalApplications} total` },
+            { label: 'Interview rate', value: formatPercent(data.interviewRate), note: ofSubmitted },
+            { label: 'Offers accepted', value: formatPercent(data.successRate), note: ofSubmitted },
+            {
+                label: 'Average salary',
+                value: data.averageSalary ? formatCurrency(data.averageSalary) : 'None yet',
+                note: data.maxSalary ? `Highest listed ${formatCurrency(data.maxSalary)}` : 'Add a salary to compare'
+            }
+        ];
+    }
+
+    get statusBars() {
+        const breakdown = this.analytics.statusBreakdown || [];
+        const largest = Math.max(1, ...breakdown.map((item) => item.count));
+        return breakdown.map((item) => ({ ...item, style: `width: ${(item.count / largest) * 100}%` }));
+    }
+
+    get recentActivity() {
+        return (this.analytics.recentActivity || []).map((item) => ({
+            ...item,
+            detail: `${item.subtitle}, updated ${relativeDay(new Date(item.lastModified)).toLowerCase()}`,
+            badgeClass: statusClass(item.status)
+        }));
+    }
+
+    get followUps() {
+        return (this.wiredFollowUps.data || []).map((record) => {
+            const day = parseDay(record.Follow_Up_Date__c);
+            const days = daysFromToday(day);
+            let badgeClass = 'badge';
+            if (days < 0) {
+                badgeClass = 'badge badge-overdue';
+            } else if (days === 0) {
+                badgeClass = 'badge badge-soon';
+            }
             return {
-                ...item,
-                status: status,
-                color: colors[status] || '#64748b',
-                percentage: total > 0 ? Math.round((item.count / total) * 100) : 0,
-                barStyle: `width: ${total > 0 ? (item.count / total) * 100 : 0}%; background-color: ${colors[status] || '#64748b'};`
+                id: record.Id,
+                company: record.Company_Name__c,
+                detail: record.Next_Steps__c || record.Position_Title__c,
+                isOverdue: days < 0,
+                isToday: days === 0,
+                when: days < 0 ? `${-days} day${days === -1 ? '' : 's'} overdue` : relativeDay(day),
+                badgeClass,
+                snoozeTitle: `Move the ${record.Company_Name__c} follow-up to a week from today`,
+                doneTitle: `Mark the ${record.Company_Name__c} follow-up as done`
             };
         });
     }
 
-    processRecentActivity(activity) {
-        return activity.slice(0, 5).map((item, index) => ({
-            ...item,
-            key: `activity-${index}`,
-            company: item.title || item.company || '',
-            position: item.subtitle || item.position || '',
-            timeAgo: this.getTimeAgo(item.lastModified || item.date),
-            statusClass: `status-badge status-${(item.status || 'saved').toLowerCase()}`
-        }));
+    get hasFollowUps() {
+        return this.followUps.length > 0;
     }
 
-    getTimeAgo(dateStr) {
-        if (!dateStr) return '';
-        const date = new Date(dateStr);
-        const now = new Date();
-        const diffMs = now - date;
-        const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-        if (diffDays === 0) return 'Today';
-        if (diffDays === 1) return 'Yesterday';
-        if (diffDays < 7) return `${diffDays} days ago`;
-        if (diffDays < 30) return `${Math.floor(diffDays / 7)} weeks ago`;
-        return `${Math.floor(diffDays / 30)} months ago`;
+    get followUpError() {
+        return this.wiredFollowUps.error ? errorMessage(this.wiredFollowUps.error) : null;
     }
 
-    animateCounters() {
-        const duration = 1200;
-        const steps = 40;
-        const interval = duration / steps;
-        let step = 0;
-
-        const targets = {
-            total: this.totalApplications,
-            active: this.activeApplications,
-            interview: this.interviewRate,
-            success: this.successRate
-        };
-
-        const timer = setInterval(() => {
-            step++;
-            const progress = this.easeOutCubic(step / steps);
-
-            this._animatedTotal = Math.round(targets.total * progress);
-            this._animatedActive = Math.round(targets.active * progress);
-            this._animatedInterview = Math.round(targets.interview * progress * 10) / 10;
-            this._animatedSuccess = Math.round(targets.success * progress * 10) / 10;
-
-            if (step >= steps) {
-                clearInterval(timer);
-                this._animatedTotal = targets.total;
-                this._animatedActive = targets.active;
-                this._animatedInterview = targets.interview;
-                this._animatedSuccess = targets.success;
-            }
-        }, interval);
+    get interviews() {
+        return (this.wiredInterviews.data || []).slice(0, MAX_INTERVIEWS).map((event) => {
+            const start = new Date(event.startTime);
+            const time = start.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+            const date = start.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+            return {
+                id: event.id,
+                subject: event.subject,
+                time,
+                detail: [`${date}, ${time}`, event.location].filter(Boolean).join(' • '),
+                when: relativeDay(start),
+                badgeClass: daysFromToday(start) <= 1 ? 'badge badge-soon' : 'badge'
+            };
+        });
     }
 
-    easeOutCubic(t) {
-        return 1 - Math.pow(1 - t, 3);
+    get hasInterviews() {
+        return this.interviews.length > 0;
     }
 
-    // Formatted display values
-    get displayTotal() {
-        return this._animatedTotal;
+    get interviewError() {
+        return this.wiredInterviews.error ? errorMessage(this.wiredInterviews.error) : null;
     }
 
-    get displayActive() {
-        return this._animatedActive;
+    refreshAll() {
+        return Promise.all(
+            [this.wiredAnalytics, this.wiredFollowUps, this.wiredInterviews]
+                .filter((result) => result.data || result.error)
+                .map((result) => refreshApex(result))
+        );
     }
 
-    get displayInterviewRate() {
-        return `${this._animatedInterview}%`;
-    }
-
-    get displaySuccessRate() {
-        return `${this._animatedSuccess}%`;
-    }
-
-    get formattedAvgSalary() {
-        return this.averageSalary > 0
-            ? `$${Math.round(this.averageSalary).toLocaleString()}`
-            : '$—';
-    }
-
-    get formattedMaxSalary() {
-        return this.maxSalary > 0
-            ? `$${Math.round(this.maxSalary).toLocaleString()}`
-            : '$—';
-    }
-
-    get hasStatusBreakdown() {
-        return this.statusBreakdown.length > 0;
-    }
-
-    get hasRecentActivity() {
-        return this.recentActivity.length > 0;
-    }
-
-    get hasPipeline() {
-        return this.pipeline.length > 0;
-    }
-
-    get interviewRateCircleStyle() {
-        const pct = this.interviewRate || 0;
-        const deg = (pct / 100) * 360;
-        return `background: conic-gradient(#3b82f6 ${deg}deg, #e2e8f0 ${deg}deg);`;
-    }
-
-    get successRateCircleStyle() {
-        const pct = this.successRate || 0;
-        const deg = (pct / 100) * 360;
-        return `background: conic-gradient(#10b981 ${deg}deg, #e2e8f0 ${deg}deg);`;
-    }
-
-    // Navigation actions
-    handleQuickAction(event) {
-        const action = event.currentTarget.dataset.action;
-        switch (action) {
-            case 'newApplication':
-                this.createNewApplication();
-                break;
-            case 'viewDashboard':
-                this.navigateToTab('Job_Application_Analytics');
-                break;
-            case 'salaryCalc':
-                this.navigateToTab('Salary_Calculator');
-                break;
-            case 'viewCalendar':
-                this.navigateToTab('Interview_Calendar');
-                break;
-            default:
-                break;
+    async handleRetry() {
+        this.isRetrying = true;
+        try {
+            await this.refreshAll();
+        } catch (error) {
+            // The wire result carries the error, and the error panel shows it
+        } finally {
+            this.isRetrying = false;
         }
     }
 
-    handleKeyAction(event) {
-        if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault();
-            this.handleQuickAction(event);
+    async handleFollowUpAction(event) {
+        const { id, action } = event.currentTarget.dataset;
+        const isDone = action === 'done';
+        const nextWeek = new Date();
+        nextWeek.setDate(nextWeek.getDate() + 7);
+
+        this.isSaving = true;
+        try {
+            await updateRecord({ fields: { Id: id, Follow_Up_Date__c: isDone ? null : toDayValue(nextWeek) } });
+            this.toast(isDone ? 'Follow-up done' : 'Follow-up moved to next week', '', 'success');
+            await this.refreshAll();
+        } catch (error) {
+            this.toast("Couldn't update the follow-up", errorMessage(error), 'error');
+        } finally {
+            this.isSaving = false;
         }
     }
 
-    createNewApplication() {
+    handleOpen(event) {
         this[NavigationMixin.Navigate]({
-            type: 'standard__objectPage',
+            type: 'standard__recordPage',
             attributes: {
+                recordId: event.currentTarget.dataset.id,
                 objectApiName: 'Job_Application__c',
-                actionName: 'new'
+                actionName: 'view'
             }
         });
     }
 
-    navigateToTab(tabName) {
+    handleShortcut(event) {
         this[NavigationMixin.Navigate]({
             type: 'standard__navItemPage',
-            attributes: {
-                apiName: tabName
-            }
+            attributes: { apiName: event.currentTarget.dataset.tab }
         });
     }
 
-    navigateToListView() {
+    handleNewApplication() {
+        this.openObjectPage('new');
+    }
+
+    handleViewAll() {
+        this.openObjectPage('list');
+    }
+
+    openObjectPage(actionName) {
         this[NavigationMixin.Navigate]({
             type: 'standard__objectPage',
-            attributes: {
-                objectApiName: 'Job_Application__c',
-                actionName: 'list'
-            }
+            attributes: { objectApiName: 'Job_Application__c', actionName }
         });
     }
 
-    handleRetry() {
-        this.isLoading = true;
-        this.hasError = false;
+    toast(title, message, variant) {
+        this.dispatchEvent(new ShowToastEvent({ title, message, variant }));
     }
 }

@@ -653,3 +653,27 @@ Profile visibility set to DefaultOn for System Administrator.
 | Admin Profile Update | 1/1 | Succeeded |
 | Job Application Records | 30 new | Succeeded |
 | **Total** | **43+** | **Succeeded** |
+
+---
+
+## December 2026: UI and Correctness Update
+
+**Fixed**
+- Saved take-home pay used 2023 tax rates while the calculator showed 2025. Both now read `Tax_Configuration__mdt`, with a new 2026 record.
+- "Check Availability" returned random results. It now checks the user's calendar, and scheduling runs the same check.
+- Interview rate and success rate counted drafts (Saved, Applying). They now use submitted applications only.
+- The pipeline board and CSV export left out Saved and Applying applications.
+- Dates could show one day early in time zones west of UTC.
+- `jobApplicationDashboard` imported Apex methods that did not exist and used template syntax the compiler rejects.
+- User and Viewer permission sets set field permissions on required fields, which Salesforce rejects. Manager and User also lacked access to the calendar and tax services.
+- Compile errors in 11 Apex service, batch, queueable and scheduler classes.
+- `npm ci`, `npm run lint` and `npm run test:unit` could not run from a fresh clone.
+
+**Added**
+- Home page follow-ups with Snooze and Done, and upcoming calendar events
+- Moving applications between stages by drag and drop or menu, plus board search and a monthly trend
+- Side-by-side take-home pay comparison for open applications
+- Shared `trackerUtils` and `trackerStyles` modules used by the main pages
+
+**Removed**
+- The calculator's "Real-time / Precise" switch, since both now use the same rates

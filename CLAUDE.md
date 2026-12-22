@@ -6,7 +6,7 @@ Enterprise Job Application Tracker — a Salesforce capstone project built by Te
 
 - **Platform:** Salesforce (API v62.0 / Winter '25)
 - **Backend:** Apex (trigger-handler-service pattern)
-- **Frontend:** Lightning Web Components (12 components)
+- **Frontend:** Lightning Web Components (14 components, 2 shared modules)
 - **Testing:** Apex test classes + Jest (sfdx-lwc-jest)
 - **CI/CD:** GitHub Actions (scratch org deploy + test + scan)
 - **Source format:** SFDX project, single `force-app` package directory
@@ -40,11 +40,13 @@ Trigger → TriggerHandler → Service classes → LWC (via @AuraEnabled/@wire)
 
 | Component | Purpose |
 |-----------|---------|
-| `jobTrackerHomePage` | App landing page with hero, animated counters, pipeline viz |
+| `trackerUtils` | Shared JS: status order and allowed moves, dates, currency, take-home pay, error messages |
+| `trackerStyles` | Shared CSS tokens and classes. Use with `@import 'c/trackerStyles'` |
+| `jobTrackerHomePage` | App landing page with stats, follow-ups (snooze/done), upcoming events, pipeline |
 | `jobApplicationDashboard` | Main dashboard with metrics and application list |
-| `salaryCalculator` | Interactive salary/tax calculator (wired to TaxConfigurationService) |
+| `salaryCalculator` | Take-home pay calculator and side-by-side comparison of open applications |
 | `calendarIntegration` | Interview scheduling with conflict detection |
-| `applicationAnalyticsDashboard` | Application pipeline analytics with Kanban board |
+| `applicationAnalyticsDashboard` | Pipeline board (drag and drop or Move menu), monthly trend, CSV export |
 | `interviewFeedbackCollector` | Feedback entry form with competency ratings |
 | `mobileFeedbackCapture` | Mobile-optimized feedback capture |
 | `performanceDashboard` | Chart.js analytics dashboard |
@@ -85,9 +87,12 @@ sf org open --target-org myCapstoneOrg
 These exist in the codebase but are NOT regressions from recent work:
 
 - `Job_Application_Workflow.flow-meta.xml` — duplicate `actionCalls` element (XML parse error)
-- `Job_Application_Manager.permissionset-meta.xml` — references required field incorrectly
-- `jobApplicationDashboard.html` — inline ternary syntax not supported by LWC compiler on server
-- Several Apex classes have compilation errors: `AutomatedReportService`, `CompanyDataServiceTest`, `JobApplicationCleanupBatch`, `JobApplicationEnrichmentQueue`
+- `Job_Application_Workflow` also duplicates `TaskCreationService` and runs on every save, not only on status changes. Fix both before activating it, or users get a task and an email per edit.
+- Interview Feedback module: `FeedbackQueryOptimizationService`, `InterviewFeedbackDataMigration`, `InterviewFeedbackDeploymentValidation` and most `InterviewFeedback*Test` classes call methods or fields that don't exist
+- `CompanyDataServiceTest` and `SalaryBenchmarkServiceTest` call service methods that don't exist
+- `mobileFeedbackCapture` imports Apex methods that don't exist; `performanceDashboard` imports methods that aren't `@AuraEnabled`
+- Jest suites for `interviewFeedbackCollector`, `mobileFeedbackCapture`, `performanceDashboard` and `securityGovernanceDashboard` fail because they read private component state
+- Response-time figures in `ExecutiveReportingService` and `ApplicationAnalyticsService.getPerformanceMetrics` are hard-coded placeholders
 
 ## Documentation
 
@@ -107,6 +112,8 @@ See `MODERNIZATION_CHANGELOG.md` at root for the full history of recent upgrades
 - **Sharing:** All service classes use `inherited sharing` (inherits caller's sharing context)
 - **API auth:** Named Credentials only — never hard-code API keys
 - **LWC reactivity:** No `@track` on properties (reactive by default since API 48.0)
-- **LWC UI pattern:** Feature pages use custom container + gradient page-header + `lightning-icon` (no emojis)
+- **LWC UI pattern:** Import `c/trackerStyles` and use its `page`, `page-header`, `card`, `stat`, `rows`, `badge` and `chip` classes (no emojis)
+- **Dates:** Read Date fields with `parseDay`/`formatDay` from `c/trackerUtils`; `new Date('2026-12-13')` shows the day before in the Americas
+- **LWC tests:** Assert on rendered output, not private fields
 - **Testing:** Test classes follow `*Test.cls` naming; use `TestDataFactory` for test data
-- **Tax config:** Managed via `Tax_Configuration__mdt` — not hard-coded
+- **Tax config:** Managed via `Tax_Configuration__mdt`, used by both the calculator and `SalaryCalculationService`. After changing rates, run `scripts/apex/recalculate-take-home-pay.apex`

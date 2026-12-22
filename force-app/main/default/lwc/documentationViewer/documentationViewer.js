@@ -15,7 +15,7 @@ export default class DocumentationViewer extends LightningElement {
                 },
                 {
                     heading: 'Quick Start Guide',
-                    text: '1. **Job Applications Tab** — Create a new application by clicking "New". Fill in Company Name, Position Title, Status, Salary, and Location. The app auto-generates follow-up tasks when you save.\n2. **Application Analytics** — View your pipeline as a Kanban board. See status breakdown charts, interview rates, and salary analysis at a glance.\n3. **Salary Calculator** — Enter any salary amount to see real-time federal tax, Social Security, Medicare, and take-home pay breakdowns using 2025 tax brackets.\n4. **Interview Calendar** — Schedule interviews with date/time pickers, platform selection (Zoom, Teams, etc.), and automatic conflict detection. View upcoming and past interviews in the timeline.\n5. **List Views** — Use pre-built filters like "Needs Follow-Up", "Interviewing", "Top Salary", and "Remote Positions" to quickly find what you need.\n6. **Documentation** — You are here! Reference guides for the entire application.'
+                    text: '1. **Job Applications Tab** — Create a new application by clicking "New". Fill in Company Name, Position Title, Status, Salary, and Location. The app auto-generates follow-up tasks when you save.\n2. **Application Analytics** — View your pipeline as a Kanban board. See status breakdown charts, interview rates, and salary analysis at a glance.\n3. **Salary Calculator** — Enter any salary amount to see real-time federal tax, Social Security, Medicare, and take-home pay breakdowns using 2026 tax brackets.\n4. **Interview Calendar** — Schedule interviews with date/time pickers, platform selection (Zoom, Teams, etc.), and automatic conflict detection. View upcoming and past interviews in the timeline.\n5. **List Views** — Use pre-built filters like "Needs Follow-Up", "Interviewing", "Top Salary", and "Remote Positions" to quickly find what you need.\n6. **Documentation** — You are here! Reference guides for the entire application.'
                 },
                 {
                     heading: 'Key Features at a Glance',
@@ -42,7 +42,7 @@ export default class DocumentationViewer extends LightningElement {
                 },
                 {
                     heading: 'Data Model',
-                    text: '**Job_Application__c** — The core object with 29 fields: company details, application tracking, salary and tax calculations, market analysis, interview metrics, and notes. Supports validation rules, triggers, and multiple list views.\n\n**Interview_Feedback__c** — Feedback collection with competency ratings, linked to job applications via lookup.\n\n**Competency_Rating__c** — Individual skill ratings linked to feedback records.\n\n**Feedback_Template__c** — Configurable feedback form templates for standardized evaluations.\n\n**Feedback_Share__c** — Token-based feedback sharing with mentors or external reviewers.\n\n**Tax_Configuration__mdt** — Custom Metadata Type storing 2025 federal tax brackets, Social Security rate (6.2%), wage base ($176,100), and Medicare rate (1.45%). Admins update rates in Setup with zero code changes.\n\n**Job_Application_Event__e** — Platform Event fired on status changes, enabling real-time cross-feature notifications. Includes failed event tracking with replay ID support.'
+                    text: '**Job_Application__c** — The core object with 29 fields: company details, application tracking, salary and tax calculations, market analysis, interview metrics, and notes. Supports validation rules, triggers, and multiple list views.\n\n**Interview_Feedback__c** — Feedback collection with competency ratings, linked to job applications via lookup.\n\n**Competency_Rating__c** — Individual skill ratings linked to feedback records.\n\n**Feedback_Template__c** — Configurable feedback form templates for standardized evaluations.\n\n**Feedback_Share__c** — Token-based feedback sharing with mentors or external reviewers.\n\n**Tax_Configuration__mdt** — Custom Metadata Type storing 2026 federal tax brackets, Social Security rate (6.2%), wage base ($184,500), and Medicare rate (1.45%). Admins update rates in Setup with zero code changes.\n\n**Job_Application_Event__e** — Platform Event fired on status changes, enabling real-time cross-feature notifications. Includes failed event tracking with replay ID support.'
                 },
                 {
                     heading: 'Security Architecture',
@@ -61,7 +61,7 @@ export default class DocumentationViewer extends LightningElement {
                 },
                 {
                     heading: 'Job Application — Salary & Tax Fields',
-                    text: 'These fields are populated when you use the Salary Calculator and save to the record:\n\n• **Federal_Tax__c** (Currency) — Calculated federal income tax using progressive brackets\n• **Social_Security_Tax__c** (Currency) — 6.2% of salary up to the wage base ($176,100)\n• **Medicare_Tax__c** (Currency) — 1.45% of total wages\n• **Take_Home_Pay_Yearly__c** (Currency) — Annual net pay after all taxes\n• **Take_Home_Pay_Monthly__c** (Currency) — Monthly net pay (yearly / 12)'
+                    text: 'The Job Application trigger fills in these fields whenever the salary changes:\n\n• **Federal_Tax__c** (Currency) — Calculated federal income tax using progressive brackets\n• **Social_Security_Tax__c** (Currency) — 6.2% of salary up to the wage base ($184,500)\n• **Medicare_Tax__c** (Currency) — 1.45% of total wages\n• **Take_Home_Pay_Yearly__c** (Currency) — Annual net pay after all taxes\n• **Take_Home_Pay_Monthly__c** (Currency) — Monthly net pay (yearly / 12)'
                 },
                 {
                     heading: 'Job Application — Market & Interview Fields',
@@ -103,11 +103,11 @@ export default class DocumentationViewer extends LightningElement {
             content: [
                 {
                     heading: 'How It Works',
-                    text: 'The Salary Calculator provides real-time tax estimates using configurable tax brackets stored in **Custom Metadata** (`Tax_Configuration__mdt`). Enter any annual salary and instantly see your estimated take-home pay broken down by tax category and pay period.\n\nThe calculator operates in two modes:\n\n**Real-time (Client)** — Instant JavaScript calculations as you type. Tax config is loaded once via `@wire(getActiveTaxConfiguration)` and cached by the platform. Provides immediate feedback with zero server calls per keystroke. Input is debounced (300ms) to prevent excessive recalculations.\n\n**Precise (Server)** — Apex-based calculation via `SalaryCalculationService.calculateSalaryBreakdown()`. Uses server-side logic for edge cases and ensures consistency with any server-side triggers. Slightly slower but authoritative.'
+                    text: 'The Salary Calculator provides real-time tax estimates using configurable tax brackets stored in **Custom Metadata** (`Tax_Configuration__mdt`). Enter any annual salary and instantly see your estimated take-home pay broken down by tax category and pay period.\n\nResults update as you type. The calculator and the Job Application trigger both read the same **Tax_Configuration__mdt** record, so on-screen estimates match the take-home pay saved on each application.\n\n**Compare your opportunities** — Pick up to four open applications that have a salary and see their monthly take-home pay side by side.'
                 },
                 {
                     heading: 'Tax Components Explained',
-                    text: '**Federal Income Tax** — Uses progressive (marginal) brackets. Only the income within each bracket is taxed at that rate. The 2025 brackets are:\n• 10% on income up to $11,925\n• 12% on $11,925 – $48,475\n• 22% on $48,475 – $103,350\n• 24% on $103,350 – $197,300\n• 32% on $197,300 – $250,525\n• 35% on $250,525 – $626,350\n• 37% on income above $626,350\n\nA $15,000 standard deduction is applied before calculating federal tax.\n\n**Social Security Tax** — Flat 6.2% on wages up to the wage base of $176,100. Income above this amount is not subject to Social Security tax.\n\n**Medicare Tax** — Flat 1.45% on all wages with no cap.'
+                    text: '**Federal Income Tax** — Uses progressive (marginal) brackets. Only the income within each bracket is taxed at that rate. The 2026 brackets are:\n• 10% on income up to $12,400\n• 12% on $12,400 – $50,400\n• 22% on $50,400 – $105,700\n• 24% on $105,700 – $201,775\n• 32% on $201,775 – $256,225\n• 35% on $256,225 – $640,600\n• 37% on income above $640,600\n\nA $16,100 standard deduction is applied before calculating federal tax.\n\n**Social Security Tax** — Flat 6.2% on wages up to the wage base of $184,500. Income above this amount is not subject to Social Security tax.\n\n**Medicare Tax** — Flat 1.45% on all wages with no cap.'
                 },
                 {
                     heading: 'Results Breakdown',
@@ -115,11 +115,11 @@ export default class DocumentationViewer extends LightningElement {
                 },
                 {
                     heading: 'Updating Tax Rates (Admin Guide)',
-                    text: 'Tax rates are managed via Custom Metadata — no code deployment needed:\n\n1. Navigate to **Setup → Custom Metadata Types**\n2. Find **Tax Configuration** and click **Manage Records**\n3. Edit the active record (e.g., "Tax Year 2025") or create a new one\n4. Update bracket thresholds, rates, standard deduction, SS rate, and wage base\n5. Set **Is_Active__c** = true on the new config, false on the old one\n6. Changes take effect immediately — the LWC re-reads config on next page load\n\nThe JavaScript fallback constants in `salaryCalculator.js` serve as a safety net if the Apex wire call fails. They should be kept in sync with the latest CMDT record.'
+                    text: 'Tax rates are managed via Custom Metadata — no code deployment needed:\n\n1. Navigate to **Setup → Custom Metadata Types**\n2. Find **Tax Configuration** and click **Manage Records**\n3. Edit the active record (e.g., "Tax Year 2026") or create a new one\n4. Update bracket thresholds, rates, standard deduction, SS rate, and wage base\n5. Set **Is_Active__c** = true on the new config, false on the old one\n6. Changes take effect immediately — the LWC re-reads config on next page load\n\nThe JavaScript fallback constants in `trackerUtils.js` serve as a safety net if the Apex wire call fails. They should be kept in sync with the latest CMDT record.'
                 },
                 {
                     heading: 'Save to Record',
-                    text: 'When using the Salary Calculator from a job application record page, the "Save to Record" button writes calculated values back to the record fields: `Federal_Tax__c`, `Social_Security_Tax__c`, `Medicare_Tax__c`, `Take_Home_Pay_Yearly__c`, and `Take_Home_Pay_Monthly__c`. This allows comparison across applications via list views and reports.\n\nWhen using the calculator from the standalone Salary Calculator tab (App Page), the Save button is hidden since there is no record context.'
+                    text: 'On a job application record page, "Save salary to application" saves the salary. The Job Application trigger then recalculates the federal, Social Security, Medicare and take-home pay fields.\n\nWhen using the calculator from the standalone Salary Calculator tab (App Page), the Save button is hidden since there is no record context.'
                 }
             ]
         },
@@ -130,19 +130,19 @@ export default class DocumentationViewer extends LightningElement {
             content: [
                 {
                     heading: 'Scheduling Interviews',
-                    text: 'The Interview Calendar provides a complete scheduling workflow:\n\n1. **Subject** — Auto-populated with the job application context if opened from a record, or enter manually\n2. **Date & Time** — Select start and end times. End time auto-fills to 1 hour after start\n3. **Interview Type** — Choose from Phone Screen, Video Interview, Technical Interview, Panel Interview, Final Interview, or Informal Chat\n4. **Location/Platform** — Zoom, Microsoft Teams, Google Meet, Phone Call, Company Office, Coffee Shop, or Other\n5. **Notes** — Free-text field for preparation items, interviewer names, or special instructions\n\nThe scheduler creates standard Salesforce **Event** records, so interviews appear in your standard Salesforce calendar and can be synced to Outlook/Google via Salesforce integrations.'
+                    text: 'The Interview Calendar provides a complete scheduling workflow:\n\n1. **Application and subject** — Choose an application, or open the scheduler from its record. The subject fills in for you\n2. **Date & Time** — Select start and end times. End time auto-fills to 1 hour after start\n3. **Interview Type** — Choose from Phone Screen, Video Interview, Technical Interview, Panel Interview, Final Interview, or Informal Chat\n4. **Location/Platform** — Zoom, Microsoft Teams, Google Meet, Phone Call, Company Office, Coffee Shop, or Other\n5. **Notes** — Free-text field for preparation items, interviewer names, or special instructions\n\nThe scheduler creates standard Salesforce **Event** records, so interviews appear in your standard Salesforce calendar and can be synced to Outlook/Google via Salesforce integrations.'
                 },
                 {
                     heading: 'Quick Time Suggestions',
-                    text: 'The component generates up to 8 time suggestions for the next 5 business days:\n• Morning slots at **10:00 AM** (1-hour block)\n• Afternoon slots at **2:00 PM** (1-hour block)\n\nWeekends are automatically skipped. Click any suggestion pill to instantly populate the start and end date/time fields.'
+                    text: 'The calendar suggests up to six free one-hour slots on upcoming weekdays, at **10:00 AM** and **2:00 PM**. Times that clash with your existing events are left out. Click a slot to fill in the start and end times.'
                 },
                 {
                     heading: 'Conflict Detection',
-                    text: 'Click **Check Availability** before scheduling to detect potential conflicts with your existing calendar events. The system checks for overlapping time slots and displays any conflicts with their subject and time range.\n\n**Validation rules also enforce:**\n• End time must be after start time\n• Cannot schedule interviews in the past\n• Warnings for interviews outside business hours (8 AM – 6 PM)\n• Warnings for weekend scheduling'
+                    text: 'Click **Check availability** to compare a time with your Salesforce calendar. Scheduling runs the same check, so an overlapping interview is never booked.\n\n**Rules, also enforced when the event is saved:**\n• The end time must be after the start time\n• Interviews last 15 minutes to 8 hours\n• Interviews are on weekdays, between 8 AM and 6 PM'
                 },
                 {
                     heading: 'Interview Timeline',
-                    text: 'Below the scheduling form, a live timeline shows your interviews:\n\n**Upcoming Tab** — All future events sorted by date. Cards show urgency:\n• **Red border** — Interview within 24 hours ("Starting soon", "Tomorrow")\n• **Amber border** — Interview within 3 days\n• Standard — More than 3 days away\n\nEach card displays the date, time range, subject, location, and relative time label.\n\n**Past Tab (30 days)** — Recent interviews displayed in a muted style for reference. Shows the same level of detail.\n\nThe timeline auto-refreshes after you schedule a new interview. Data is loaded via `InterviewCalendarService` Apex class using cacheable wire adapters.'
+                    text: '**Your events** lists what is on your Salesforce calendar.\n\n**Upcoming** — Future events, soonest first. Events today and tomorrow are highlighted.\n\n**Last 30 days** — Recent events, for reference.\n\nThe list updates after you schedule an interview.'
                 }
             ]
         },
@@ -157,15 +157,15 @@ export default class DocumentationViewer extends LightningElement {
                 },
                 {
                     heading: 'Summary Metrics',
-                    text: 'Four metric cards at the top provide instant KPIs:\n\n• **Total Applications** — Count of all job application records\n• **Active Applications** — Applications not in Closed status\n• **Interview Rate** — Percentage of applications that reached Interviewing stage or beyond\n• **Success Rate** — Percentage of applications that reached Accepted status\n\nEach card has a color-coded gradient icon (blue, amber, purple, green) for quick visual identification.'
+                    text: 'Four numbers at the top:\n\n• **Active applications** — Everything that is not Closed\n• **Interview rate** — Share of submitted applications now at Interviewing, Negotiating or Accepted\n• **Offers accepted** — Share of submitted applications that were Accepted\n• **Average salary** — Across applications that list a salary\n\nSaved and Applying do not count as submitted, so drafts never lower your rates.'
                 },
                 {
-                    heading: 'Status Breakdown & Activity',
-                    text: '**Status Breakdown Chart** — Horizontal bar chart showing the count of applications in each status (Saved, Applying, Applied, Interviewing, Negotiating, Accepted, Closed). Each bar is color-coded and shows a proportional fill width.\n\n**Recent Activity** — A timeline of the most recent changes to your applications, showing what changed, which application, and how long ago.'
+                    heading: 'Applications by Status',
+                    text: 'A bar for each status with the number of applications in it. Hover over a bar to see its share of the total.'
                 },
                 {
                     heading: 'Pipeline & Salary Analysis',
-                    text: '**Application Pipeline** — Kanban-style board with columns for each status stage. Each column shows its application count badge and lists the individual applications with company, position, and date. Click any application card to navigate to the record.\n\n**Salary Analysis** — Three metrics: Average Salary, Highest Offer, and Salary Range across all applications with salary data. Helps you understand your market positioning.\n\n**Export Data** — Button to export application data for offline analysis or reporting.'
+                    text: '**Pipeline board** — One column per status. Drag a card to another stage, or use its Move menu. Only moves allowed by the status validation rule are offered. Search by company or position, and click a company to open the record.\n\n**Applications per month** — How many applications you added in each of the last six months.\n\n**Export CSV** — Downloads every application, in all statuses.'
                 }
             ]
         },
