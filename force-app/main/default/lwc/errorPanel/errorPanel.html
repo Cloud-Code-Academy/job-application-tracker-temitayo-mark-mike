@@ -1,6 +1,6 @@
 <template>
-    <div class="slds-illustration slds-illustration_small" role="alert" aria-live="assertive">
-        <div class="slds-text-longform">
+    <div role="alert">
+        <div>
             <div class="slds-grid slds-grid_vertical-align-center slds-m-bottom_small">
                 <lightning-icon
                     icon-name={iconName}
@@ -18,8 +18,8 @@
                     onclick={toggleDetails}
                     aria-expanded={showDetails}
                     aria-controls="error-details">
-                    <template if:false={showDetails}>Show Details</template>
-                    <template if:true={showDetails}>Hide Details</template>
+                    <template if:false={showDetails}>Show details</template>
+                    <template if:true={showDetails}>Hide details</template>
                 </button>
 
                 <template if:true={showDetails}>
@@ -32,9 +32,8 @@
             <template if:true={showRetry}>
                 <button
                     class="slds-button slds-button_brand"
-                    onclick={handleRetry}
-                    aria-label="Retry loading data">
-                    Try Again
+                    onclick={handleRetry}>
+                    Try again
                 </button>
             </template>
         </div>

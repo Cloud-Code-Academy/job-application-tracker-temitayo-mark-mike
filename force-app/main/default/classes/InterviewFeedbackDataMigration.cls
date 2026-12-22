@@ -16,11 +16,10 @@ public inherited sharing class InterviewFeedbackDataMigration {
         try {
             // Query existing Job Applications with interview data
             List<Job_Application__c> jobApps = [
-                SELECT Id, Name, Interview_Notes__c, Interview_Date__c, 
-                       Status__c, Company__c, Position_Title__c
+                SELECT Id, Name, Notes__c, Last_Interview_Date__c, 
+                       Status__c, Company_Name__c, Position_Title__c
                 FROM Job_Application__c 
                 WHERE Id IN :jobApplicationIds 
-                AND Interview_Notes__c != null
                 LIMIT 200
             ];
             
@@ -28,6 +27,10 @@ public inherited sharing class InterviewFeedbackDataMigration {
             List<Competency_Rating__c> competencyRatings = new List<Competency_Rating__c>();
             
             for (Job_Application__c jobApp : jobApps) {
+                // Long text fields cannot be filtered in SOQL, so skip blank notes here
+                if (String.isBlank(jobApp.Notes__c)) {
+                    continue;
+                }
                 try {
                     // Parse existing interview notes and create structured feedback
                     Interview_Feedback__c feedback = createFeedbackFromNotes(jobApp);
@@ -83,19 +86,19 @@ public inherited sharing class InterviewFeedbackDataMigration {
         Interview_Feedback__c feedback = new Interview_Feedback__c();
         feedback.Job_Application__c = jobApp.Id;
         feedback.Interview_Round__c = 'Round 1';
-        feedback.Interview_Type__c = 'General';
-        feedback.Interview_Date__c = jobApp.Interview_Date__c != null ? 
-            jobApp.Interview_Date__c : System.now();
+        feedback.Interview_Type__c = 'Behavioral Interview';
+        feedback.Interview_Date__c = jobApp.Last_Interview_Date__c != null ? 
+            jobApp.Last_Interview_Date__c : System.now();
         feedback.Duration_Minutes__c = 60; // Default duration
-        feedback.Detailed_Feedback__c = jobApp.Interview_Notes__c;
-        feedback.Feedback_Source__c = 'Self';
+        feedback.Detailed_Feedback__c = jobApp.Notes__c;
+        feedback.Feedback_Source__c = 'Self Assessment';
         feedback.Feedback_Status__c = 'Submitted';
         
         // Parse notes for ratings (basic keyword analysis)
-        feedback.Overall_Rating__c = parseRatingFromNotes(jobApp.Interview_Notes__c, 'overall');
-        feedback.Technical_Rating__c = parseRatingFromNotes(jobApp.Interview_Notes__c, 'technical');
-        feedback.Communication_Rating__c = parseRatingFromNotes(jobApp.Interview_Notes__c, 'communication');
-        feedback.Cultural_Fit_Rating__c = parseRatingFromNotes(jobApp.Interview_Notes__c, 'culture');
+        feedback.Overall_Rating__c = parseRatingFromNotes(jobApp.Notes__c, 'overall');
+        feedback.Technical_Rating__c = parseRatingFromNotes(jobApp.Notes__c, 'technical');
+        feedback.Communication_Rating__c = parseRatingFromNotes(jobApp.Notes__c, 'communication');
+        feedback.Cultural_Fit_Rating__c = parseRatingFromNotes(jobApp.Notes__c, 'culture');
         
         // Set recommendation based on job application status
         if (jobApp.Status__c == 'Offer Received' || jobApp.Status__c == 'Accepted') {

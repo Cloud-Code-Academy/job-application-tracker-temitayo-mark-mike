@@ -5,6 +5,13 @@
  */
 public with sharing class ApplicationAnalyticsService {
     
+    // Every Status__c picklist value, in pipeline order
+    private static final List<String> STATUS_ORDER = new List<String>{
+        'Saved', 'Applying', 'Applied', 'Interviewing', 'Negotiating', 'Accepted', 'Closed'
+    };
+    private static final Set<String> INACTIVE_STATUSES = new Set<String>{ 'Accepted', 'Closed' };
+
+    
     /**
      * @description Gets comprehensive analytics data for job applications
      * @return Map containing all analytics data
@@ -51,14 +58,14 @@ public with sharing class ApplicationAnalyticsService {
     }
     
     /**
-     * @description Counts active applications (not closed)
+     * @description Counts active applications (not yet accepted or closed)
      * @param applications List of job applications
      * @return Number of active applications
      */
     private static Integer getActiveApplicationsCount(List<Job_Application__c> applications) {
         Integer count = 0;
         for (Job_Application__c app : applications) {
-            if (app.Status__c != 'Closed') {
+            if (!INACTIVE_STATUSES.contains(app.Status__c)) {
                 count++;
             }
         }
@@ -122,7 +129,10 @@ public with sharing class ApplicationAnalyticsService {
         
         // Convert to list format
         List<Map<String, Object>> breakdown = new List<Map<String, Object>>();
-        for (String status : statusCounts.keySet()) {
+        for (String status : STATUS_ORDER) {
+            if (!statusCounts.containsKey(status)) {
+                continue;
+            }
             breakdown.add(new Map<String, Object>{
                 'label' => status,
                 'count' => statusCounts.get(status)
@@ -176,12 +186,10 @@ public with sharing class ApplicationAnalyticsService {
             appsByStatus.get(status).add(app);
         }
         
-        // Define status order for pipeline
-        List<String> statusOrder = new List<String>{'Applied', 'Interviewing', 'Negotiating', 'Accepted', 'Closed'};
         
         List<Map<String, Object>> pipeline = new List<Map<String, Object>>();
         
-        for (String status : statusOrder) {
+        for (String status : STATUS_ORDER) {
             List<Job_Application__c> statusApps = appsByStatus.get(status);
             if (statusApps == null) {
                 statusApps = new List<Job_Application__c>();
@@ -263,7 +271,7 @@ public with sharing class ApplicationAnalyticsService {
                 timeframe = 6; // Default to 6 months
             }
             
-            Date startDate = Date.today().addMonths(-timeframe);
+            Date startDate = Date.today().toStartOfMonth().addMonths(1 - timeframe);
             
             List<Job_Application__c> applications = [
                 SELECT Id, Application_Date__c, Status__c, CreatedDate
@@ -273,19 +281,25 @@ public with sharing class ApplicationAnalyticsService {
                 ORDER BY Application_Date__c ASC
             ];
             
-            // Group by month
+            // Seed every month so quiet months show as zero instead of disappearing
             Map<String, Integer> monthlyData = new Map<String, Integer>();
+            List<String> monthKeys = new List<String>();
+            for (Integer i = 0; i < timeframe; i++) {
+                String monthKey = toMonthKey(startDate.addMonths(i));
+                monthKeys.add(monthKey);
+                monthlyData.put(monthKey, 0);
+            }
             
             for (Job_Application__c app : applications) {
                 Date appDate = app.Application_Date__c != null ? app.Application_Date__c : app.CreatedDate.date();
-                String monthKey = appDate.year() + '-' + String.valueOf(appDate.month()).leftPad(2, '0');
-                
-                monthlyData.put(monthKey, monthlyData.containsKey(monthKey) ? monthlyData.get(monthKey) + 1 : 1);
+                String monthKey = toMonthKey(appDate);
+                if (monthlyData.containsKey(monthKey)) {
+                    monthlyData.put(monthKey, monthlyData.get(monthKey) + 1);
+                }
             }
             
-            // Convert to list format
             List<Map<String, Object>> trends = new List<Map<String, Object>>();
-            for (String monthKey : monthlyData.keySet()) {
+            for (String monthKey : monthKeys) {
                 trends.add(new Map<String, Object>{
                     'month' => monthKey,
                     'count' => monthlyData.get(monthKey)
@@ -339,15 +353,21 @@ public with sharing class ApplicationAnalyticsService {
         }
     }
     
+    private static String toMonthKey(Date value) {
+        return value.year() + '-' + String.valueOf(value.month()).leftPad(2, '0');
+    }
+    
     /**
-     * @description Calculates average response time (placeholder implementation)
+     * @description Average days from applying to the first response, from status history
      * @param applications List of job applications
-     * @return Average response time in days
+     * @return Average response time in days, or null when no response has been recorded
      */
     private static Decimal calculateAverageResponseTime(List<Job_Application__c> applications) {
-        // This is a simplified implementation
-        // In a real scenario, you'd track when responses were received
-        return 7.5; // Placeholder: 7.5 days average
+        return ApplicationVelocityService.averageDaysToStatus(
+            applications,
+            ApplicationVelocityService.getStatusChanges(applications),
+            ApplicationVelocityService.RESPONSE_STATUSES
+        );
     }
 
     /**
@@ -422,5 +442,111 @@ public with sharing class ApplicationAnalyticsService {
             System.debug(LoggingLevel.ERROR, 'Error in getApplicationsPaginated: ' + e.getMessage());
             throw new AuraHandledException('Failed to load applications: ' + e.getMessage());
         }
+    }
+
+    /**
+     * @description Statistics for the jobApplicationDashboard LWC
+     * @param timeframeDays Number of days to include, or 'all'
+     * @return Map with totals, salary range, status counts and top companies
+     */
+    @AuraEnabled(cacheable=true)
+    public static Map<String, Object> getJobApplicationStats(String timeframeDays) {
+        try {
+            Date startDate = String.isNotBlank(timeframeDays) && timeframeDays.isNumeric()
+                ? Date.today().addDays(-Integer.valueOf(timeframeDays))
+                : Date.newInstance(1900, 1, 1);
+            Datetime startDatetime = Datetime.newInstance(startDate, Time.newInstance(0, 0, 0, 0));
+            
+            // Saved applications have no Application Date yet, so fall back to when they were created
+            List<Job_Application__c> applications = [
+                SELECT Id, Company_Name__c, Status__c, Salary__c
+                FROM Job_Application__c
+                WHERE OwnerId = :UserInfo.getUserId()
+                AND (Application_Date__c >= :startDate
+                    OR (Application_Date__c = null AND CreatedDate >= :startDatetime))
+            ];
+            
+            Map<String, Integer> companyCounts = new Map<String, Integer>();
+            Integer applied = 0;
+            Integer responses = 0;
+            Integer interviews = 0;
+            for (Job_Application__c app : applications) {
+                if (app.Company_Name__c != null) {
+                    Integer seen = companyCounts.get(app.Company_Name__c);
+                    companyCounts.put(app.Company_Name__c, seen == null ? 1 : seen + 1);
+                }
+                if (app.Status__c != 'Saved' && app.Status__c != 'Applying') {
+                    applied++;
+                }
+                if (ApplicationVelocityService.RESPONSE_STATUSES.contains(app.Status__c)) {
+                    responses++;
+                    if (app.Status__c != 'Closed') {
+                        interviews++;
+                    }
+                }
+            }
+            
+            Map<String, Object> stats = getSalaryAnalytics(applications);
+            stats.put('totalApplications', applications.size());
+            stats.put('submittedApplications', applied);
+            stats.put('responsesReceived', responses);
+            stats.put('interviewsScheduled', interviews);
+            stats.put('statusBreakdown', getStatusBreakdown(applications));
+            stats.put('topCompanies', topCounts(companyCounts, 5));
+            return stats;
+        } catch (Exception e) {
+            System.debug(LoggingLevel.ERROR, 'Error in getJobApplicationStats: ' + e.getMessage());
+            throw new AuraHandledException('Failed to load statistics: ' + e.getMessage());
+        }
+    }
+
+    /**
+     * @description Most recently updated applications for the current user
+     * @param limitCount Number of records (default 5, max 50)
+     * @return List<Job_Application__c> Applications, newest change first
+     */
+    @AuraEnabled(cacheable=true)
+    public static List<Job_Application__c> getRecentApplications(Integer limitCount) {
+        Integer rowLimit = limitCount == null || limitCount < 1 ? 5 : Math.min(limitCount, 50);
+        return [
+            SELECT Id, Name, Company_Name__c, Position_Title__c, Status__c, Salary__c, Application_Date__c
+            FROM Job_Application__c
+            WHERE OwnerId = :UserInfo.getUserId()
+            ORDER BY LastModifiedDate DESC
+            LIMIT :rowLimit
+        ];
+    }
+
+    /**
+     * @description Open applications whose follow-up is overdue or due in the next seven days
+     * @return List<Job_Application__c> Most urgent first
+     */
+    @AuraEnabled(cacheable=true)
+    public static List<Job_Application__c> getFollowUps() {
+        Date horizon = Date.today().addDays(7);
+        return [
+            SELECT Id, Company_Name__c, Position_Title__c, Status__c, Follow_Up_Date__c
+            FROM Job_Application__c
+            WHERE OwnerId = :UserInfo.getUserId()
+            AND Follow_Up_Date__c != null
+            AND Follow_Up_Date__c <= :horizon
+            AND Status__c NOT IN :INACTIVE_STATUSES
+            ORDER BY Follow_Up_Date__c ASC
+            LIMIT 5
+        ];
+    }
+
+    private static List<Map<String, Object>> topCounts(Map<String, Integer> counts, Integer maxEntries) {
+        List<Integer> sizes = new List<Integer>(new Set<Integer>(counts.values()));
+        sizes.sort();
+        List<Map<String, Object>> result = new List<Map<String, Object>>();
+        for (Integer i = sizes.size() - 1; i >= 0 && result.size() < maxEntries; i--) {
+            for (String name : counts.keySet()) {
+                if (counts.get(name) == sizes[i] && result.size() < maxEntries) {
+                    result.add(new Map<String, Object>{ 'name' => name, 'count' => sizes[i] });
+                }
+            }
+        }
+        return result;
     }
 }

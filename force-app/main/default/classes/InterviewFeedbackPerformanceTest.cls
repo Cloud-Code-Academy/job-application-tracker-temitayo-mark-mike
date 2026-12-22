@@ -140,7 +140,7 @@ public inherited sharing class InterviewFeedbackPerformanceTest {
         insert bulkCompetencies;
         
         // Bulk analytics processing
-        InterviewFeedbackService.processFeedbackBatch(bulkFeedbacks);
+        FeedbackAnalyticsService.generateDashboardFromFeedbacks(bulkFeedbacks);
         
         // Check governor limits after operations
         Integer soqlQueriesAfter = Limits.getQueries();
@@ -189,8 +189,7 @@ public inherited sharing class InterviewFeedbackPerformanceTest {
                         Overall_Rating__c = Math.mod(i, 5) + 1,
                         Technical_Rating__c = Math.mod(i, 5) + 1,
                         Communication_Rating__c = Math.mod(i, 5) + 1,
-                        Interview_Date__c = System.now().addHours(-i),
-                        OwnerId = testUser.Id
+                        Interview_Date__c = System.now().addHours(-i)
                     ));
                 }
             }
@@ -265,7 +264,7 @@ public inherited sharing class InterviewFeedbackPerformanceTest {
                      'Cached call should be faster or equal');
         
         // Verify data consistency between calls
-        System.assertEquals(firstCall.totalFeedbacks, secondCall.totalFeedbacks, 
+        System.assertEquals(firstCall.totalFeedbackRecords, secondCall.totalFeedbackRecords, 
                           'Cached data should be consistent');
         
         Test.stopTest();
@@ -310,7 +309,7 @@ public inherited sharing class InterviewFeedbackPerformanceTest {
             insert chunkFeedbacks;
             
             // Process analytics for chunk
-            InterviewFeedbackService.processFeedbackBatch(chunkFeedbacks);
+            FeedbackAnalyticsService.generateDashboardFromFeedbacks(chunkFeedbacks);
             
             // Check heap size after each chunk
             Integer currentHeapSize = Limits.getHeapSize();

@@ -25,7 +25,7 @@ describe('c-error-panel', () => {
         return Promise.resolve().then(() => {
             const retryButton = element.shadowRoot.querySelector('button.slds-button_brand');
             expect(retryButton).not.toBeNull();
-            expect(retryButton.textContent).toBe('Try Again');
+            expect(retryButton.textContent).toBe('Try again');
         });
     });
 
@@ -65,14 +65,14 @@ describe('c-error-panel', () => {
             expect(toggleButton).not.toBeNull();
 
             // Details hidden initially
-            let detailsBox = element.shadowRoot.querySelector('#error-details');
+            let detailsBox = element.shadowRoot.querySelector('.slds-box');
             expect(detailsBox).toBeNull();
 
             // Click to show details
             toggleButton.click();
             return Promise.resolve();
         }).then(() => {
-            const detailsBox = element.shadowRoot.querySelector('#error-details');
+            const detailsBox = element.shadowRoot.querySelector('.slds-box');
             expect(detailsBox).not.toBeNull();
             expect(detailsBox.textContent).toContain('Stack trace: line 42');
         });

@@ -30,8 +30,7 @@ private inherited sharing class FeedbackGDPRComplianceServiceTest {
         Job_Application__c testJobApp = new Job_Application__c(
             Company_Name__c = 'GDPR Test Company',
             Position_Title__c = 'Privacy Officer',
-            Status__c = 'Applied',
-            OwnerId = testUser.Id
+            Status__c = 'Applied'
         );
         insert testJobApp;
         
@@ -54,8 +53,7 @@ private inherited sharing class FeedbackGDPRComplianceServiceTest {
             Recommendation__c = 'Hire',
             Feedback_Source__c = 'Self',
             Is_Confidential__c = true,
-            Feedback_Status__c = 'Submitted',
-            OwnerId = testUser.Id
+            Feedback_Status__c = 'Submitted'
         );
         testFeedbacks.add(feedback1);
         
@@ -75,8 +73,7 @@ private inherited sharing class FeedbackGDPRComplianceServiceTest {
             Recommendation__c = 'Maybe',
             Feedback_Source__c = 'Interviewer',
             Is_Confidential__c = false,
-            Feedback_Status__c = 'Submitted',
-            OwnerId = testUser.Id
+            Feedback_Status__c = 'Submitted'
         );
         testFeedbacks.add(feedback2);
         
@@ -399,8 +396,7 @@ private inherited sharing class FeedbackGDPRComplianceServiceTest {
         Job_Application__c bulkJobApp = new Job_Application__c(
             Company_Name__c = 'Bulk GDPR Company',
             Position_Title__c = 'Data Processor',
-            Status__c = 'Applied',
-            OwnerId = bulkTestUser.Id
+            Status__c = 'Applied'
         );
         insert bulkJobApp;
         
@@ -417,8 +413,7 @@ private inherited sharing class FeedbackGDPRComplianceServiceTest {
                 Strengths__c = 'Bulk strengths ' + i,
                 Areas_For_Improvement__c = 'Bulk improvements ' + i,
                 Is_Confidential__c = Math.mod(i, 2) == 0,
-                Feedback_Status__c = 'Submitted',
-                OwnerId = bulkTestUser.Id
+                Feedback_Status__c = 'Submitted'
             );
             bulkFeedbacks.add(feedback);
         }

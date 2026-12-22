@@ -653,3 +653,34 @@ Profile visibility set to DefaultOn for System Administrator.
 | Admin Profile Update | 1/1 | Succeeded |
 | Job Application Records | 30 new | Succeeded |
 | **Total** | **43+** | **Succeeded** |
+
+---
+
+## Reliability and UI Overhaul (December 2026)
+
+Checked with Jest, ESLint, the LWC compiler and the offline Apex type checker (`apex-ls`). Apex tests still need to be run in an org.
+
+**Fixed**
+
+- 236 Apex type errors, and 8 LWC imports of Apex methods that did not exist
+- `npm ci`, `npm test` and `npm run lint`, none of which ran
+- "Check Availability" returned random results; it now reads the user's calendar
+- Interviews were saved hours away from the chosen time (local time sent as UTC)
+- Records and the "Precise" calculator used 2023 tax rates while the page used 2025; both now read the active `Tax_Configuration__mdt` (2026 added, 2025 standard deduction corrected to $15,750)
+- The board and CSV export left out Saved and Applying applications
+- Home page "Try again" loaded forever; validation messages never appeared
+- User and Viewer permission sets lacked the Apex classes and tabs the app needs
+- Offline feedback could not sync, or could be sent twice
+- Invented response, interview and offer times replaced with averages from status history
+
+**Added**
+
+- Drag-and-drop (and menu) status changes, search, and a monthly trend on the analytics board
+- "Next up" on the home page: interviews and follow-ups for the next 7 days
+- Two-offer comparison in the salary calculator
+- One shared style and utility module for all pages
+
+**Changed**
+
+- The calculator's Client/Server switch is gone, because both now give the same answer
+- Three admin dashboards are labelled as sample data, and the simulated "Deploy to Production" button is removed

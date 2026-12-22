@@ -161,8 +161,6 @@ public inherited sharing class FeedbackAnalyticsService {
             return cachedData;
         }
         
-        DashboardData dashboardData = new DashboardData();
-        
         // Query all job applications for the user
         List<Job_Application__c> jobApplications = [
             SELECT Id, Position_Title__c, Company_Name__c, Status__c,
@@ -178,49 +176,13 @@ public inherited sharing class FeedbackAnalyticsService {
             ORDER BY CreatedDate DESC
         ];
         
-        // Calculate overall statistics
-        dashboardData.totalApplicationsWithFeedback = jobApplications.size();
-        dashboardData.totalFeedbackRecords = 0;
-        dashboardData.averageOverallRating = 0;
-        
-        List<Decimal> allRatings = new List<Decimal>();
         List<Interview_Feedback__c> allFeedback = new List<Interview_Feedback__c>();
-        
         for (Job_Application__c jobApp : jobApplications) {
-            dashboardData.totalFeedbackRecords += jobApp.Interview_Feedbacks__r.size();
-            for (Interview_Feedback__c feedback : jobApp.Interview_Feedbacks__r) {
-                if (feedback.Overall_Rating__c != null) {
-                    allRatings.add(feedback.Overall_Rating__c);
-                }
-                allFeedback.add(feedback);
-            }
+            allFeedback.addAll(jobApp.Interview_Feedbacks__r);
         }
         
-        if (!allRatings.isEmpty()) {
-            Decimal sum = 0;
-            for (Decimal rating : allRatings) {
-                sum += rating;
-            }
-            dashboardData.averageOverallRating = sum / allRatings.size();
-        }
-        
-        // Calculate success rate (ratings >= 4.0)
-        Integer successfulInterviews = 0;
-        for (Decimal rating : allRatings) {
-            if (rating >= 4.0) {
-                successfulInterviews++;
-            }
-        }
-        dashboardData.successRate = allRatings.isEmpty() ? 0 : (successfulInterviews * 100.0) / allRatings.size();
-        
-        // Generate competency breakdown
-        dashboardData.competencyBreakdown = generateCompetencyBreakdown(allFeedback);
-        
-        // Generate trend data for charts
-        dashboardData.performanceTrendData = generateTrendChartData(allFeedback);
-        
-        // Generate recent activity
-        dashboardData.recentFeedback = generateRecentActivity(allFeedback, 5);
+        DashboardData dashboardData = generateDashboardFromFeedbacks(allFeedback);
+        dashboardData.totalApplicationsWithFeedback = jobApplications.size();
         
         // Cache the result
         cacheDashboardData(cacheKey, dashboardData);
@@ -623,6 +585,7 @@ public inherited sharing class FeedbackAnalyticsService {
         public List<CompetencyScore> weakestCompetencies { get; set; }
         public List<String> commonStrengths { get; set; }
         public List<String> commonImprovementAreas { get; set; }
+        public Map<String, Object> performanceMetrics { get; set; }
         
         public CompetencyAnalysis() {
             this.strongestCompetencies = new List<CompetencyScore>();
@@ -659,6 +622,7 @@ public inherited sharing class FeedbackAnalyticsService {
         public Map<String, Decimal> competencyBreakdown { get; set; }
         public List<ChartDataPoint> performanceTrendData { get; set; }
         public List<RecentActivity> recentFeedback { get; set; }
+        public Map<String, Object> queryPerformance { get; set; }
         
         public DashboardData() {
             this.totalApplicationsWithFeedback = 0;
@@ -694,8 +658,8 @@ public inherited sharing class FeedbackAnalyticsService {
      */
     public class FeedbackDateComparator implements Comparator<Interview_Feedback__c> {
         public Integer compare(Interview_Feedback__c f1, Interview_Feedback__c f2) {
-            Date date1 = f1.Interview_Date__c != null ? f1.Interview_Date__c : f1.CreatedDate.date();
-            Date date2 = f2.Interview_Date__c != null ? f2.Interview_Date__c : f2.CreatedDate.date();
+            Date date1 = f1.Interview_Date__c != null ? f1.Interview_Date__c.date() : f1.CreatedDate.date();
+            Date date2 = f2.Interview_Date__c != null ? f2.Interview_Date__c.date() : f2.CreatedDate.date();
             
             if (date1 == date2) return 0;
             if (date1 > date2) return 1;
@@ -712,5 +676,132 @@ public inherited sharing class FeedbackAnalyticsService {
             if (f1.CreatedDate > f2.CreatedDate) return -1;
             return 1;
         }
+    }
+
+    /**
+     * @description Builds dashboard statistics from feedback that has already been queried
+     * @param feedbackRecords Feedback with rating, type and date fields populated
+     * @return DashboardData Aggregated dashboard data
+     */
+    public static DashboardData generateDashboardFromFeedbacks(List<Interview_Feedback__c> feedbackRecords) {
+        DashboardData data = new DashboardData();
+        List<Decimal> ratings = new List<Decimal>();
+        Set<Id> applicationIds = new Set<Id>();
+        Integer successful = 0;
+        
+        for (Interview_Feedback__c feedback : feedbackRecords) {
+            if (feedback.Job_Application__c != null) {
+                applicationIds.add(feedback.Job_Application__c);
+            }
+            if (feedback.Overall_Rating__c != null) {
+                ratings.add(feedback.Overall_Rating__c);
+                if (feedback.Overall_Rating__c >= 4.0) {
+                    successful++;
+                }
+            }
+        }
+        
+        data.totalFeedbackRecords = feedbackRecords.size();
+        data.totalApplicationsWithFeedback = applicationIds.size();
+        data.averageOverallRating = ratings.isEmpty() ? 0 : calculateAverage(ratings);
+        data.successRate = ratings.isEmpty() ? 0 : (successful * 100.0) / ratings.size();
+        data.competencyBreakdown = generateCompetencyBreakdown(feedbackRecords);
+        data.performanceTrendData = generateTrendChartData(feedbackRecords);
+        data.recentFeedback = generateRecentActivity(feedbackRecords, 5);
+        return data;
+    }
+
+    /**
+     * @description Analyzes competencies for feedback that has already been queried
+     * @param feedbackRecords Feedback with child competency ratings populated
+     * @return CompetencyAnalysis Detailed analysis results
+     */
+    public static CompetencyAnalysis analyzeCompetenciesFromFeedback(List<Interview_Feedback__c> feedbackRecords) {
+        return performCompetencyAnalysis(feedbackRecords);
+    }
+
+    /**
+     * @description Derives a trend from time-ordered aggregate rows exposing an avgOverall alias
+     * @param rows Aggregate results ordered oldest first
+     * @return PerformanceTrend Trend analysis results
+     */
+    public static PerformanceTrend generateTrendFromAggregates(List<AggregateResult> rows) {
+        List<Interview_Feedback__c> points = new List<Interview_Feedback__c>();
+        for (AggregateResult row : rows) {
+            points.add(new Interview_Feedback__c(Overall_Rating__c = (Decimal) row.get('avgOverall')));
+        }
+        return analyzeTrendData(points);
+    }
+
+    /**
+     * @description Interview performance for the current user, shaped for the performanceDashboard LWC
+     * @param dateRange Number of days to include, or 'all'
+     * @param interviewType Optional interview type filter
+     * @param jobApplicationId Optional job application filter
+     * @return Map of plain values, lists and nulls (null average when nothing has been rated)
+     */
+    @AuraEnabled(cacheable=true)
+    public static Map<String, Object> getInterviewPerformance(String dateRange, String interviewType, Id jobApplicationId) {
+        Map<String, Object> binds = new Map<String, Object>{ 'userId' => UserInfo.getUserId() };
+        String query = 'SELECT Id, Job_Application__c, Job_Application__r.Company_Name__c, Overall_Rating__c, ' +
+            'Technical_Rating__c, Communication_Rating__c, Cultural_Fit_Rating__c, Interview_Type__c, ' +
+            'Interview_Date__c, CreatedDate ' +
+            'FROM Interview_Feedback__c ' +
+            'WHERE Job_Application__r.OwnerId = :userId AND Feedback_Status__c = \'Submitted\'';
+        
+        if (String.isNotBlank(dateRange) && dateRange.isNumeric()) {
+            binds.put('startDate', Datetime.now().addDays(-Integer.valueOf(dateRange)));
+            query += ' AND Interview_Date__c >= :startDate';
+        }
+        if (String.isNotBlank(interviewType)) {
+            binds.put('interviewType', interviewType);
+            query += ' AND Interview_Type__c = :interviewType';
+        }
+        if (jobApplicationId != null) {
+            binds.put('jobApplicationId', jobApplicationId);
+            query += ' AND Job_Application__c = :jobApplicationId';
+        }
+        query += ' ORDER BY Interview_Date__c DESC NULLS LAST LIMIT 1000';
+        
+        List<Interview_Feedback__c> feedback;
+        try {
+            feedback = Database.queryWithBinds(query, binds, AccessLevel.USER_MODE);
+        } catch (Exception e) {
+            System.debug(LoggingLevel.ERROR, 'Error in getInterviewPerformance: ' + e.getMessage());
+            throw new AuraHandledException('Failed to load interview performance: ' + e.getMessage());
+        }
+        
+        List<Map<String, Object>> recent = new List<Map<String, Object>>();
+        for (Interview_Feedback__c item : feedback) {
+            if (recent.size() == 5) {
+                break;
+            }
+            recent.add(new Map<String, Object>{
+                'id' => item.Id,
+                'company' => item.Job_Application__r.Company_Name__c,
+                'type' => item.Interview_Type__c,
+                'rating' => item.Overall_Rating__c,
+                'interviewDate' => item.Interview_Date__c
+            });
+        }
+        
+        DashboardData data = generateDashboardFromFeedbacks(feedback);
+        List<Map<String, Object>> trend = new List<Map<String, Object>>();
+        for (ChartDataPoint point : data.performanceTrendData) {
+            trend.add(new Map<String, Object>{ 'label' => point.label, 'value' => point.value });
+        }
+        
+        return new Map<String, Object>{
+            'totalFeedback' => data.totalFeedbackRecords,
+            'totalApplications' => data.totalApplicationsWithFeedback,
+            'averageRating' => trend.isEmpty() ? null : data.averageOverallRating,
+            'successRate' => trend.isEmpty() ? null : data.successRate,
+            'competencies' => data.competencyBreakdown,
+            'trend' => trend,
+            'recentFeedback' => recent,
+            'recommendations' => jobApplicationId != null && !feedback.isEmpty()
+                ? generateRecommendations(jobApplicationId)
+                : new List<String>()
+        };
     }
 }

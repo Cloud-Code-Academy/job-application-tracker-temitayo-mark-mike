@@ -91,8 +91,12 @@ public with sharing class EventValidationHandler {
         Set<Id> ownerIds = new Set<Id>();
         Map<Id, List<Event>> ownerToEvents = new Map<Id, List<Event>>();
         
+        Datetime earliestStart = events[0].StartDateTime;
+        Datetime latestEnd = events[0].EndDateTime;
         for (Event evt : events) {
             ownerIds.add(evt.OwnerId);
+            earliestStart = evt.StartDateTime < earliestStart ? evt.StartDateTime : earliestStart;
+            latestEnd = evt.EndDateTime > latestEnd ? evt.EndDateTime : latestEnd;
             
             if (!ownerToEvents.containsKey(evt.OwnerId)) {
                 ownerToEvents.put(evt.OwnerId, new List<Event>());
@@ -105,8 +109,8 @@ public with sharing class EventValidationHandler {
             SELECT Id, OwnerId, StartDateTime, EndDateTime, Subject
             FROM Event
             WHERE OwnerId IN :ownerIds
-            AND StartDateTime != null
-            AND EndDateTime != null
+            AND StartDateTime < :latestEnd
+            AND EndDateTime > :earliestStart
             AND (Id NOT IN :events OR Id = null)
         ];
         

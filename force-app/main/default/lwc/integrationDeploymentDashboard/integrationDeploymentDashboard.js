@@ -420,60 +420,14 @@ export default class IntegrationDeploymentDashboard extends LightningElement {
             this.isLoading = false;
         }
     }
-    
-    async handleDeployToProduction() {
-        if (this.deploymentReadiness < 90) {
-            this.showToast('Warning', 'System not ready for production deployment', 'warning');
-            return;
-        }
-        
-        // Show confirmation dialog
-        const confirmed = await this.showConfirmationDialog();
-        if (!confirmed) return;
-        
-        this.isLoading = true;
-        this.errorMessage = '';
-        this.successMessage = '';
-        
-        try {
-            // Simulate production deployment
-            await this.simulateProductionDeployment();
-            
-            this.successMessage = '🎉 Successfully deployed to production!';
-            this.showToast('Success', 'Production deployment completed!', 'success');
-            
-        } catch (error) {
-            this.errorMessage = 'Failed to deploy to production';
-            this.showToast('Error', 'Production deployment failed', 'error');
-            console.error('Production deployment error:', error);
-        } finally {
-            this.isLoading = false;
-        }
-    }
-    
+
     // Utility methods
     processHealthData() {
         // Additional processing of health data if needed
     }
-    
-    async showConfirmationDialog() {
-        return new Promise((resolve) => {
-            const confirmed = confirm('Are you sure you want to deploy to production? This action cannot be undone.');
-            resolve(confirmed);
-        });
-    }
-    
-    async simulateProductionDeployment() {
-        // Simulate deployment process
-        return new Promise((resolve) => {
-            setTimeout(() => {
-                resolve();
-            }, 3000); // 3 second delay to simulate deployment
-        });
-    }
-    
-    generateReportFile(reportData) {
-        const reportContent = this.formatReportContent(reportData);
+
+    generateReportFile() {
+        const reportContent = this.formatReportContent();
         
         const blob = new Blob([reportContent], { type: 'text/plain' });
         const url = window.URL.createObjectURL(blob);
@@ -484,8 +438,8 @@ export default class IntegrationDeploymentDashboard extends LightningElement {
         window.URL.revokeObjectURL(url);
     }
     
-    formatReportContent(reportData) {
-        let content = 'JOB APPLICATION TRACKER - DEPLOYMENT REPORT\n';
+    formatReportContent() {
+        let content = 'JOB APPLICATION TRACKER - DEPLOYMENT REPORT (SAMPLE DATA)\n';
         content += '==========================================\n\n';
         content += `Generated: ${new Date().toLocaleString()}\n`;
         content += `Project: ${this.projectName} v${this.projectVersion}\n`;

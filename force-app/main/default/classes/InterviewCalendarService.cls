@@ -16,8 +16,9 @@ public inherited sharing class InterviewCalendarService {
             SELECT Id, Subject, StartDateTime, EndDateTime, Location,
                    Description, What.Name, WhatId
             FROM Event
-            WHERE StartDateTime >= :Datetime.now()
+            WHERE EndDateTime >= :Datetime.now()
               AND OwnerId = :UserInfo.getUserId()
+              AND (What.Type = 'Job_Application__c' OR Subject LIKE '%interview%')
             ORDER BY StartDateTime ASC
             LIMIT 50
         ];
@@ -40,9 +41,10 @@ public inherited sharing class InterviewCalendarService {
             SELECT Id, Subject, StartDateTime, EndDateTime, Location,
                    Description, What.Name, WhatId
             FROM Event
-            WHERE StartDateTime < :Datetime.now()
+            WHERE EndDateTime < :Datetime.now()
               AND StartDateTime >= :Datetime.now().addDays(-30)
               AND OwnerId = :UserInfo.getUserId()
+              AND (What.Type = 'Job_Application__c' OR Subject LIKE '%interview%')
             ORDER BY StartDateTime DESC
             LIMIT 20
         ];
@@ -51,6 +53,50 @@ public inherited sharing class InterviewCalendarService {
             interviews.add(new InterviewEvent(evt));
         }
         return interviews;
+    }
+
+    /**
+     * Finds the current user's calendar events that overlap a proposed time.
+     * Not cacheable: availability has to be read live.
+     * @param startTime Proposed start
+     * @param endTime Proposed end
+     * @return List of overlapping events, earliest first
+     */
+    @AuraEnabled
+    public static List<InterviewEvent> findConflicts(Datetime startTime, Datetime endTime) {
+        if (startTime == null || endTime == null || endTime <= startTime) {
+            throw new AuraHandledException('A start time and a later end time are required');
+        }
+        List<InterviewEvent> conflicts = new List<InterviewEvent>();
+        for (Event evt : [
+            SELECT Id, Subject, StartDateTime, EndDateTime, Location,
+                   Description, What.Name, WhatId
+            FROM Event
+            WHERE OwnerId = :UserInfo.getUserId()
+              AND StartDateTime < :endTime
+              AND EndDateTime > :startTime
+            ORDER BY StartDateTime ASC
+            LIMIT 10
+        ]) {
+            conflicts.add(new InterviewEvent(evt));
+        }
+        return conflicts;
+    }
+
+    /**
+     * Open applications an interview can be linked to from the standalone scheduler page.
+     * @return List of applications, most recently updated first
+     */
+    @AuraEnabled(cacheable=true)
+    public static List<Job_Application__c> getOpenApplications() {
+        return [
+            SELECT Id, Company_Name__c, Position_Title__c, Status__c
+            FROM Job_Application__c
+            WHERE OwnerId = :UserInfo.getUserId()
+              AND Status__c NOT IN ('Accepted', 'Closed')
+            ORDER BY LastModifiedDate DESC
+            LIMIT 200
+        ];
     }
 
     /**

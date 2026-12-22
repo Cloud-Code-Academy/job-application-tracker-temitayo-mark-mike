@@ -1,365 +1,153 @@
 import { LightningElement, wire } from 'lwc';
 import { ShowToastEvent } from 'lightning/platformShowToastEvent';
-import { NavigationMixin } from 'lightning/navigation';
 import { refreshApex } from '@salesforce/apex';
 import getExecutiveKPIs from '@salesforce/apex/ExecutiveReportingService.getExecutiveKPIs';
 import getMonthlyPerformanceReport from '@salesforce/apex/ExecutiveReportingService.getMonthlyPerformanceReport';
 import getQuarterlyBusinessReview from '@salesforce/apex/ExecutiveReportingService.getQuarterlyBusinessReview';
+import { STATUS_COLORS, downloadCsv, formatPercent, reduceError } from 'c/trackerUtils';
 
-export default class ExecutiveKpiDashboard extends NavigationMixin(LightningElement) {
-    
-    // Component state
-    isLoading = false;
-    errorMessage = '';
-    kpiData = {};
-    selectedTimePeriod = 'current';
-    
-    // Wired data
-    wiredKPIResult;
-    
-    // Time period options
-    timePeriodOptions = [
-        { label: 'Current Period', value: 'current' },
-        { label: 'Last 30 Days', value: 'last30' },
-        { label: 'Last Quarter', value: 'lastQuarter' },
-        { label: 'Year to Date', value: 'ytd' },
-        { label: 'Custom Range', value: 'custom' }
-    ];
-    
-    // Wire to get KPI data
+const NEUTRAL_BAR = '#2a78d6';
+const days = (value) => (value === null || value === undefined ? 'No data' : `${value} days`);
+
+export default class ExecutiveKpiDashboard extends LightningElement {
+    isLoading = true;
+    errorMessage;
+    kpis;
+    wiredResult;
+
     @wire(getExecutiveKPIs)
-    wiredKPIs(result) {
-        this.wiredKPIResult = result;
+    wiredKpis(result) {
+        this.wiredResult = result;
         if (result.data) {
-            this.kpiData = result.data;
-            this.errorMessage = '';
-            this.processKPIData();
+            this.kpis = result.data;
+            this.errorMessage = undefined;
+            this.isLoading = false;
         } else if (result.error) {
-            this.errorMessage = 'Failed to load KPI data';
-            console.error('KPI error:', result.error);
+            this.kpis = undefined;
+            this.errorMessage = reduceError(result.error);
+            this.isLoading = false;
         }
     }
-    
-    // Computed properties for KPI metrics
-    get thisWeekApplications() {
-        return this.kpiData.thisWeekApplications || 0;
+
+    get hasData() {
+        return this.kpis?.marketDiversification > 0;
     }
-    
-    get weekOverWeekGrowth() {
-        const growth = this.kpiData.weekOverWeekGrowth || 0;
-        return Math.abs(growth).toFixed(1);
+
+    get isEmpty() {
+        return Boolean(this.kpis) && !this.hasData;
     }
-    
-    get weekOverWeekTrend() {
-        const growth = this.kpiData.weekOverWeekGrowth || 0;
-        return growth >= 0 ? 'positive' : 'negative';
-    }
-    
-    get interviewingCount() {
-        return this.kpiData.interviewingCount || 0;
-    }
-    
-    get applicationToInterview() {
-        const rate = this.kpiData.applicationToInterview || 0;
-        return rate.toFixed(1);
-    }
-    
-    get acceptedCount() {
-        return this.kpiData.acceptedCount || 0;
-    }
-    
-    get overallSuccessRate() {
-        const rate = this.kpiData.overallSuccessRate || 0;
-        return rate.toFixed(1);
-    }
-    
-    get averageResponseTime() {
-        const time = this.kpiData.averageResponseTime || 0;
-        return time.toFixed(1);
-    }
-    
-    get formattedAppsPerWeek() {
-        const apps = this.kpiData.applicationsPerWeek || 0;
-        return apps.toFixed(1);
-    }
-    
-    get applicationsPerDay() {
-        const apps = this.kpiData.applicationsPerDay || 0;
-        return apps.toFixed(1);
-    }
-    
-    // Conversion funnel computed properties
-    get appliedCount() {
-        return this.kpiData.appliedCount || 0;
-    }
-    
-    get negotiatingCount() {
-        return this.kpiData.negotiatingCount || 0;
-    }
-    
-    get interviewToNegotiation() {
-        const rate = this.kpiData.interviewToNegotiation || 0;
-        return rate.toFixed(1);
-    }
-    
-    get negotiationToAcceptance() {
-        const rate = this.kpiData.negotiationToAcceptance || 0;
-        return rate.toFixed(1);
-    }
-    
-    // Funnel bar styles
-    get appliedBarStyle() {
-        return 'width: 100%; background-color: #3b82f6;';
-    }
-    
-    get interviewingBarStyle() {
-        const percentage = this.calculateFunnelPercentage(this.interviewingCount, this.appliedCount);
-        return `width: ${percentage}%; background-color: #f59e0b;`;
-    }
-    
-    get negotiatingBarStyle() {
-        const percentage = this.calculateFunnelPercentage(this.negotiatingCount, this.appliedCount);
-        return `width: ${percentage}%; background-color: #8b5cf6;`;
-    }
-    
-    get acceptedBarStyle() {
-        const percentage = this.calculateFunnelPercentage(this.acceptedCount, this.appliedCount);
-        return `width: ${percentage}%; background-color: #10b981;`;
-    }
-    
-    // Market insights computed properties
-    get topCompanies() {
-        const companies = this.kpiData.topCompanies || [];
-        return this.processInsightData(companies);
-    }
-    
-    get topPositions() {
-        const positions = this.kpiData.topPositions || [];
-        return this.processInsightData(positions);
-    }
-    
-    get marketDiversification() {
-        return this.kpiData.marketDiversification || 0;
-    }
-    
-    get positionDiversification() {
-        return this.kpiData.positionDiversification || 0;
-    }
-    
-    // Forecasting computed properties
-    get projectedMonthlyApplications() {
-        const projected = this.kpiData.projectedMonthlyApplications || 0;
-        return Math.round(projected);
-    }
-    
-    get projectedQuarterlyApplications() {
-        const projected = this.kpiData.projectedQuarterlyApplications || 0;
-        return Math.round(projected);
-    }
-    
-    get projectedMonthlyOffers() {
-        const projected = this.kpiData.projectedMonthlyOffers || 0;
-        return Math.round(projected * 10) / 10; // Round to 1 decimal
-    }
-    
-    // Performance indicators
-    get responseRateIndicator() {
-        const rate = parseFloat(this.applicationToInterview);
-        if (rate >= 30) return 'good';
-        if (rate >= 15) return 'neutral';
-        return 'poor';
-    }
-    
-    get responseRateText() {
-        const rate = parseFloat(this.applicationToInterview);
-        if (rate >= 30) return 'Excellent';
-        if (rate >= 15) return 'Good';
-        return 'Needs Improvement';
-    }
-    
-    get showEmptyState() {
-        return this.thisWeekApplications === 0 && !this.isLoading && !this.errorMessage;
-    }
-    
-    // Event handlers
-    handleTimePeriodChange(event) {
-        this.selectedTimePeriod = event.detail.value;
-        this.loadKPIData();
-    }
-    
-    async handleGenerateReport() {
-        this.isLoading = true;
-        
-        try {
-            let reportData;
-            const currentDate = new Date();
-            
-            switch (this.selectedTimePeriod) {
-                case 'lastQuarter':
-                    const quarter = Math.floor((currentDate.getMonth()) / 3) + 1;
-                    reportData = await getQuarterlyBusinessReview({ 
-                        year: currentDate.getFullYear(), 
-                        quarter: quarter 
-                    });
-                    this.generateQuarterlyReport(reportData);
-                    break;
-                    
-                case 'last30':
-                    reportData = await getMonthlyPerformanceReport({ 
-                        year: currentDate.getFullYear(), 
-                        month: currentDate.getMonth() + 1 
-                    });
-                    this.generateMonthlyReport(reportData);
-                    break;
-                    
-                default:
-                    await refreshApex(this.wiredKPIResult);
-                    this.showToast('Success', 'Dashboard refreshed successfully', 'success');
+
+    get stats() {
+        const { kpis } = this;
+        const change = kpis.weekOverWeekGrowth;
+        return [
+            {
+                label: 'This week',
+                value: kpis.thisWeekApplications,
+                note: `${change > 0 ? '+' : ''}${formatPercent(change)} on last week`
+            },
+            { label: 'This month', value: kpis.thisMonthApplications, note: 'Applications' },
+            {
+                label: 'Interview rate',
+                value: formatPercent(kpis.applicationToInterview),
+                note: 'Of all applications'
+            },
+            {
+                label: 'Success rate',
+                value: formatPercent(kpis.overallSuccessRate),
+                note: `${kpis.acceptedCount} accepted`
             }
-            
-        } catch (error) {
-            this.errorMessage = 'Failed to generate report';
-            this.showToast('Error', 'Failed to generate report', 'error');
-            console.error('Report generation error:', error);
+        ];
+    }
+
+    get panels() {
+        const { kpis } = this;
+        const reachedOffer = kpis.negotiatingCount + kpis.acceptedCount;
+        const reachedInterview = kpis.interviewingCount + reachedOffer;
+        return [
+            {
+                title: 'How far applications got',
+                note: 'Based on current status',
+                bars: this.toBars([
+                    { name: 'Interview', count: reachedInterview, color: STATUS_COLORS.Interviewing },
+                    { name: 'Negotiation', count: reachedOffer, color: STATUS_COLORS.Negotiating },
+                    { name: 'Accepted', count: kpis.acceptedCount, color: STATUS_COLORS.Accepted }
+                ])
+            },
+            {
+                title: 'Average time from applying',
+                note: 'From status history',
+                bars: this.toBars(
+                    [
+                        { name: 'First reply', count: kpis.averageResponseTime },
+                        { name: 'Interview', count: kpis.averageInterviewTime },
+                        { name: 'Offer', count: kpis.averageOfferTime }
+                    ],
+                    days
+                )
+            },
+            { title: 'Companies', note: 'Most applications', bars: this.toBars(kpis.topCompanies) },
+            { title: 'Positions', note: 'Most applications', bars: this.toBars(kpis.topPositions) }
+        ];
+    }
+
+    toBars(items = [], format = (value) => value) {
+        const largest = Math.max(1, ...items.map((item) => item.count || 0));
+        return items.map(({ name, count, color = NEUTRAL_BAR }) => ({
+            label: name,
+            value: format(count),
+            barStyle: `width: ${((count || 0) / largest) * 100}%; min-width: 0; background-color: ${color}`
+        }));
+    }
+
+    async handleRefresh() {
+        this.isLoading = true;
+        try {
+            await refreshApex(this.wiredResult);
         } finally {
             this.isLoading = false;
         }
     }
-    
-    handleExportDashboard() {
-        const dashboardData = this.generateExportData();
-        const csvContent = this.convertToCSV(dashboardData);
-        
-        const blob = new Blob([csvContent], { type: 'text/csv' });
-        const url = window.URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = `executive-dashboard-${this.formatDateForFilename(new Date())}.csv`;
-        link.click();
-        window.URL.revokeObjectURL(url);
-        
-        this.showToast('Success', 'Dashboard data exported successfully', 'success');
-    }
-    
-    handleAddApplications() {
-        this[NavigationMixin.Navigate]({
-            type: 'standard__objectPage',
-            attributes: {
-                objectApiName: 'Job_Application__c',
-                actionName: 'new'
-            }
-        });
-    }
-    
-    // Utility methods
-    processKPIData() {
-        // Additional processing of KPI data if needed
-    }
-    
-    calculateFunnelPercentage(current, total) {
-        if (total === 0) return 0;
-        return Math.round((current / total) * 100);
-    }
-    
-    processInsightData(insights) {
-        if (!insights || insights.length === 0) return [];
-        
-        const maxCount = Math.max(...insights.map(item => item.count));
-        
-        return insights.map(item => ({
-            ...item,
-            fillStyle: `width: ${(item.count / maxCount) * 100}%; background-color: #3b82f6;`
-        }));
-    }
-    
-    async loadKPIData() {
+
+    async handleDownloadReport(event) {
         this.isLoading = true;
-        this.errorMessage = '';
-        
         try {
-            await refreshApex(this.wiredKPIResult);
+            if (event.detail.value === 'quarter') {
+                const report = await getQuarterlyBusinessReview({ year: null, quarter: null });
+                downloadCsv(
+                    [
+                        ['Quarter', report.quarter],
+                        ['Applications', report.totalApplications],
+                        ['Interview rate %', report.successMetrics.interviewRate],
+                        ['Success rate %', report.successMetrics.successRate],
+                        ['Median salary', report.salaryTrends.median],
+                        ['Month', 'Applications'],
+                        ...report.monthlyTrends.map(({ month, count }) => [month, count])
+                    ],
+                    'quarterly-report'
+                );
+            } else {
+                const report = await getMonthlyPerformanceReport({ year: null, month: null });
+                downloadCsv(
+                    [
+                        ['Month', report.period],
+                        ['Applications', report.totalApplications],
+                        ['Previous month', report.monthOverMonth.previous],
+                        ['Change %', report.monthOverMonth.growth],
+                        ['Status', 'Applications'],
+                        ...Object.entries(report.statusDistribution),
+                        ['Date', 'Applications'],
+                        ...report.dailyBreakdown.map(({ date, count }) => [date, count])
+                    ],
+                    'monthly-report'
+                );
+            }
         } catch (error) {
-            this.errorMessage = 'Failed to load KPI data';
-            console.error('KPI loading error:', error);
+            this.dispatchEvent(
+                new ShowToastEvent({ title: 'Report not created', message: reduceError(error), variant: 'error' })
+            );
         } finally {
             this.isLoading = false;
         }
-    }
-    
-    generateQuarterlyReport(data) {
-        // Process quarterly report data
-        this.showToast('Success', 'Quarterly report generated', 'success');
-    }
-    
-    generateMonthlyReport(data) {
-        // Process monthly report data
-        this.showToast('Success', 'Monthly report generated', 'success');
-    }
-    
-    generateExportData() {
-        return {
-            kpis: [
-                { metric: 'This Week Applications', value: this.thisWeekApplications },
-                { metric: 'Week over Week Growth', value: this.weekOverWeekGrowth + '%' },
-                { metric: 'Interview Conversion Rate', value: this.applicationToInterview + '%' },
-                { metric: 'Overall Success Rate', value: this.overallSuccessRate + '%' },
-                { metric: 'Average Response Time', value: this.averageResponseTime + ' days' },
-                { metric: 'Weekly Velocity', value: this.formattedAppsPerWeek }
-            ],
-            funnel: [
-                { stage: 'Applied', count: this.appliedCount },
-                { stage: 'Interviewing', count: this.interviewingCount },
-                { stage: 'Negotiating', count: this.negotiatingCount },
-                { stage: 'Accepted', count: this.acceptedCount }
-            ],
-            forecasting: [
-                { metric: 'Projected Monthly Applications', value: this.projectedMonthlyApplications },
-                { metric: 'Projected Quarterly Applications', value: this.projectedQuarterlyApplications },
-                { metric: 'Projected Monthly Offers', value: this.projectedMonthlyOffers }
-            ]
-        };
-    }
-    
-    convertToCSV(data) {
-        let csv = 'Executive Dashboard Export\n\n';
-        
-        // KPIs section
-        csv += 'Key Performance Indicators\n';
-        csv += 'Metric,Value\n';
-        data.kpis.forEach(kpi => {
-            csv += `"${kpi.metric}","${kpi.value}"\n`;
-        });
-        
-        csv += '\nConversion Funnel\n';
-        csv += 'Stage,Count\n';
-        data.funnel.forEach(stage => {
-            csv += `"${stage.stage}","${stage.count}"\n`;
-        });
-        
-        csv += '\nForecasting\n';
-        csv += 'Metric,Value\n';
-        data.forecasting.forEach(forecast => {
-            csv += `"${forecast.metric}","${forecast.value}"\n`;
-        });
-        
-        return csv;
-    }
-    
-    formatDateForFilename(date) {
-        return date.toISOString().split('T')[0];
-    }
-    
-    showToast(title, message, variant) {
-        this.dispatchEvent(new ShowToastEvent({
-            title,
-            message,
-            variant
-        }));
-    }
-    
-    // Lifecycle hooks
-    connectedCallback() {
-        // Component initialization
-        this.loadKPIData();
     }
 }

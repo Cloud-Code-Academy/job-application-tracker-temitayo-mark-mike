@@ -6,7 +6,7 @@ Enterprise Job Application Tracker — a Salesforce capstone project built by Te
 
 - **Platform:** Salesforce (API v62.0 / Winter '25)
 - **Backend:** Apex (trigger-handler-service pattern)
-- **Frontend:** Lightning Web Components (12 components)
+- **Frontend:** Lightning Web Components (14 components plus 2 shared modules)
 - **Testing:** Apex test classes + Jest (sfdx-lwc-jest)
 - **CI/CD:** GitHub Actions (scratch org deploy + test + scan)
 - **Source format:** SFDX project, single `force-app` package directory
@@ -42,17 +42,19 @@ Trigger → TriggerHandler → Service classes → LWC (via @AuraEnabled/@wire)
 |-----------|---------|
 | `jobTrackerHomePage` | App landing page with hero, animated counters, pipeline viz |
 | `jobApplicationDashboard` | Main dashboard with metrics and application list |
-| `salaryCalculator` | Interactive salary/tax calculator (wired to TaxConfigurationService) |
-| `calendarIntegration` | Interview scheduling with conflict detection |
-| `applicationAnalyticsDashboard` | Application pipeline analytics with Kanban board |
+| `salaryCalculator` | Take-home pay and two-offer comparison (wired to TaxConfigurationService) |
+| `calendarIntegration` | Interview scheduling checked against the user's real calendar |
+| `applicationAnalyticsDashboard` | Pipeline analytics with drag-and-drop status board and monthly trend |
 | `interviewFeedbackCollector` | Feedback entry form with competency ratings |
 | `mobileFeedbackCapture` | Mobile-optimized feedback capture |
-| `performanceDashboard` | Chart.js analytics dashboard |
+| `performanceDashboard` | Interview feedback ratings, trend and recommendations |
 | `errorPanel` | Reusable error display with retry capability |
-| `securityGovernanceDashboard` | Compliance monitoring dashboard |
-| `executiveKpiDashboard` | Executive KPI summary |
-| `integrationDeploymentDashboard` | Deployment status monitor |
-| `performanceOptimizationDashboard` | Performance metrics viewer |
+| `securityGovernanceDashboard` | Compliance dashboard (mostly sample data, labelled as such) |
+| `executiveKpiDashboard` | Job search summary with CSV reports |
+| `integrationDeploymentDashboard` | Deployment status (mostly sample data, labelled as such) |
+| `performanceOptimizationDashboard` | Performance metrics (mostly sample data, labelled as such) |
+| `trackerStyles` | Shared CSS module: `@import 'c/trackerStyles'` for page header, cards, stats, bars, rows |
+| `trackerUtils` | Shared JS: status colors, dates, currency, CSV, `reduceError` |
 | `documentationViewer` | In-app documentation with sidebar navigation |
 
 ## Commands
@@ -84,10 +86,10 @@ sf org open --target-org myCapstoneOrg
 
 These exist in the codebase but are NOT regressions from recent work:
 
-- `Job_Application_Workflow.flow-meta.xml` — duplicate `actionCalls` element (XML parse error)
-- `Job_Application_Manager.permissionset-meta.xml` — references required field incorrectly
-- `jobApplicationDashboard.html` — inline ternary syntax not supported by LWC compiler on server
-- Several Apex classes have compilation errors: `AutomatedReportService`, `CompanyDataServiceTest`, `JobApplicationCleanupBatch`, `JobApplicationEnrichmentQueue`
+- `Job_Application_Workflow.flow-meta.xml` — excluded in `.forceignore`: broken XML, and it would duplicate the tasks `TaskCreationService` creates
+- Six `InterviewFeedback*` test classes — excluded in `.forceignore`: written against service methods that were never built
+- `*__kav` article types — only deploy to orgs with Knowledge enabled
+- `scripts/documentation-migration` — separate TypeScript package with its own failing tests; not part of `npm test`
 
 ## Documentation
 
@@ -107,6 +109,8 @@ See `MODERNIZATION_CHANGELOG.md` at root for the full history of recent upgrades
 - **Sharing:** All service classes use `inherited sharing` (inherits caller's sharing context)
 - **API auth:** Named Credentials only — never hard-code API keys
 - **LWC reactivity:** No `@track` on properties (reactive by default since API 48.0)
-- **LWC UI pattern:** Feature pages use custom container + gradient page-header + `lightning-icon` (no emojis)
+- **LWC UI pattern:** Import `c/trackerStyles` and use its classes (`page`, `page-header`, `card`, `stats`, `bar-row`, `row`); no emojis
 - **Testing:** Test classes follow `*Test.cls` naming; use `TestDataFactory` for test data
-- **Tax config:** Managed via `Tax_Configuration__mdt` — not hard-coded
+- **Tax config:** Managed via `Tax_Configuration__mdt` — the trigger, `SalaryCalculationService` and the calculator all read it
+- **Dates in LWC:** Parse with `parseDate` from `c/trackerUtils`; give `lightning-input` datetimes ISO/UTC values
+- **Metrics:** Return null when something is not measured; never a made-up number

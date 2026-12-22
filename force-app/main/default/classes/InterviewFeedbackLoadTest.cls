@@ -164,7 +164,7 @@ public inherited sharing class InterviewFeedbackLoadTest {
                 FeedbackAnalyticsService.calculateTrends(jobApp.Id, 365);
             
             FeedbackAnalyticsService.CompetencyAnalysis analysis = 
-                FeedbackAnalyticsService.analyzeCompetencies([
+                FeedbackAnalyticsService.analyzeCompetenciesFromFeedback([
                     SELECT Id, Technical_Rating__c, Communication_Rating__c, 
                            Cultural_Fit_Rating__c, Overall_Rating__c
                     FROM Interview_Feedback__c 

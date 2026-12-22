@@ -228,6 +228,10 @@ public inherited sharing class InterviewFeedbackService {
         if (feedback.Interview_Date__c == null) {
             feedback.Interview_Date__c = Date.today();
         }
+        
+        if (String.isBlank(feedback.Feedback_Source__c)) {
+            feedback.Feedback_Source__c = 'Self Assessment';
+        }
     }
     
     /**
@@ -334,5 +338,130 @@ public inherited sharing class InterviewFeedbackService {
         public AggregateScores() {
             this.totalFeedbackCount = 0;
         }
+    }
+
+    // Mobile competency names mapped to the summary rating fields on the feedback record
+    private static final Map<String, SObjectField> COMPETENCY_RATING_FIELDS = new Map<String, SObjectField>{
+        'Technical Skills' => Interview_Feedback__c.Technical_Rating__c,
+        'Communication' => Interview_Feedback__c.Communication_Rating__c,
+        'Cultural Fit' => Interview_Feedback__c.Cultural_Fit_Rating__c
+    };
+    private static final Integer MAX_ATTACHMENT_CHARS = 5500000; // about 4 MB once decoded
+
+    /**
+     * @description Open job applications the current user can log feedback against
+     * @return List<Job_Application__c> Most recently modified applications first
+     */
+    @AuraEnabled(cacheable=true)
+    public static List<Job_Application__c> getJobApplicationsForUser() {
+        return [
+            SELECT Id, Company_Name__c, Position_Title__c, Status__c
+            FROM Job_Application__c
+            WHERE OwnerId = :UserInfo.getUserId()
+            ORDER BY LastModifiedDate DESC
+            LIMIT 200
+        ];
+    }
+
+    /**
+     * @description Creates submitted feedback plus competency ratings from the mobile capture form
+     * @param feedbackData JSON payload built by the mobileFeedbackCapture LWC
+     * @return Interview_Feedback__c The inserted record
+     */
+    @AuraEnabled
+    public static Interview_Feedback__c createInterviewFeedback(String feedbackData) {
+        Savepoint sp = Database.setSavepoint();
+        try {
+            MobileFeedback payload = (MobileFeedback) JSON.deserialize(feedbackData, MobileFeedback.class);
+            Interview_Feedback__c feedback = new Interview_Feedback__c(
+                Job_Application__c = payload.jobApplicationId,
+                Interview_Type__c = payload.interviewType,
+                Interview_Round__c = String.isBlank(payload.interviewRound) ? payload.interviewType : payload.interviewRound,
+                Interview_Date__c = payload.interviewDate,
+                Overall_Rating__c = payload.overallRating,
+                Strengths__c = payload.strengths,
+                Areas_For_Improvement__c = payload.areasForImprovement,
+                Additional_Comments__c = payload.additionalComments,
+                Feedback_Status__c = 'Submitted'
+            );
+            
+            List<Competency_Rating__c> ratings = new List<Competency_Rating__c>();
+            if (payload.competencyRatings != null) {
+                for (MobileCompetency competency : payload.competencyRatings) {
+                    if (COMPETENCY_RATING_FIELDS.containsKey(competency.name)) {
+                        feedback.put(COMPETENCY_RATING_FIELDS.get(competency.name), competency.rating);
+                    }
+                    ratings.add(new Competency_Rating__c(
+                        Competency_Name__c = competency.name,
+                        Rating__c = competency.rating
+                    ));
+                }
+            }
+            
+            validateFeedbackRecords(new List<Interview_Feedback__c>{ feedback });
+            setDefaultValues(feedback);
+            insert feedback;
+            
+            for (Competency_Rating__c rating : ratings) {
+                rating.Interview_Feedback__c = feedback.Id;
+            }
+            insert ratings;
+            return feedback;
+        } catch (Exception e) {
+            Database.rollback(sp);
+            System.debug(LoggingLevel.ERROR, 'Error in createInterviewFeedback: ' + e.getMessage());
+            throw new AuraHandledException('Failed to save feedback: ' + e.getMessage());
+        }
+    }
+
+    /**
+     * @description Attaches a photo or voice memo to a feedback record
+     * @param feedbackId Feedback record to attach to
+     * @param fileName File name including extension
+     * @param base64Data Base64-encoded content
+     * @param contentType MIME type; only images and audio are accepted
+     * @return Id The ContentVersion Id
+     */
+    @AuraEnabled
+    public static Id uploadFeedbackAttachment(Id feedbackId, String fileName, String base64Data, String contentType) {
+        if (contentType == null || !(contentType.startsWith('image/') || contentType.startsWith('audio/'))) {
+            throw new AuraHandledException('Only images and audio files can be attached');
+        }
+        if (String.isBlank(base64Data) || base64Data.length() > MAX_ATTACHMENT_CHARS) {
+            throw new AuraHandledException('The file is empty or larger than 4 MB');
+        }
+        try {
+            ContentVersion version = new ContentVersion(
+                Title = fileName,
+                PathOnClient = fileName,
+                VersionData = EncodingUtil.base64Decode(base64Data),
+                FirstPublishLocationId = feedbackId
+            );
+            insert version;
+            return version.Id;
+        } catch (Exception e) {
+            System.debug(LoggingLevel.ERROR, 'Error in uploadFeedbackAttachment: ' + e.getMessage());
+            throw new AuraHandledException('Failed to attach file: ' + e.getMessage());
+        }
+    }
+
+    /**
+     * @description Payload sent by the mobileFeedbackCapture LWC
+     */
+    private class MobileFeedback {
+        public Id jobApplicationId;
+        public String interviewType;
+        public String interviewRound;
+        public Datetime interviewDate;
+        public Decimal overallRating;
+        public String strengths;
+        public String areasForImprovement;
+        public String additionalComments;
+        public List<MobileCompetency> competencyRatings;
+    }
+
+    private class MobileCompetency {
+        public String name;
+        public Decimal rating;
     }
 }

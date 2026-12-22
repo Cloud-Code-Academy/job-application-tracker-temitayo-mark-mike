@@ -136,7 +136,7 @@ public inherited sharing class InterviewFeedbackComprehensiveTest {
             FeedbackQueryOptimizationService.getDashboardDataOptimized(UserInfo.getUserId());
         
         System.assertNotEquals(null, dashboardData, 'Dashboard data should be generated');
-        System.assert(dashboardData.totalFeedbacks > 0, 'Should include feedback count');
+        System.assert(dashboardData.totalFeedbackRecords > 0, 'Should include feedback count');
         
         // Step 4: Perform competency analysis
         FeedbackAnalyticsService.CompetencyAnalysis competencyAnalysis = 
@@ -180,13 +180,13 @@ public inherited sharing class InterviewFeedbackComprehensiveTest {
         
         // Step 10: Verify Job Application was updated
         Job_Application__c updatedJobApp = [
-            SELECT Id, Interview_Count__c, Average_Interview_Rating__c, 
+            SELECT Id, Total_Interview_Count__c, Average_Interview_Rating__c, 
                    Last_Interview_Date__c, Interview_Success_Rate__c
             FROM Job_Application__c 
             WHERE Id = :jobApp.Id
         ];
         
-        System.assert(updatedJobApp.Interview_Count__c > 0, 'Interview count should be updated');
+        System.assert(updatedJobApp.Total_Interview_Count__c > 0, 'Interview count should be updated');
         System.assert(updatedJobApp.Average_Interview_Rating__c > 0, 'Average rating should be calculated');
         
         Datetime workflowEnd = System.now();
@@ -531,12 +531,12 @@ public inherited sharing class InterviewFeedbackComprehensiveTest {
         
         // Verify Job Application was updated through integration
         Job_Application__c updatedJobApp = [
-            SELECT Id, Status__c, Interview_Count__c, Average_Interview_Rating__c
+            SELECT Id, Status__c, Total_Interview_Count__c, Average_Interview_Rating__c
             FROM Job_Application__c 
             WHERE Id = :jobApp.Id
         ];
         
-        System.assertNotEquals(null, updatedJobApp.Interview_Count__c, 
+        System.assertNotEquals(null, updatedJobApp.Total_Interview_Count__c, 
                              'Job Application should be updated through integration');
         
         // Test task creation integration

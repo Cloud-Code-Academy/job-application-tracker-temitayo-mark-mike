@@ -95,7 +95,7 @@ public inherited sharing class InterviewFeedbackDeploymentValidation {
         try {
             Job_Application__c jobApp = new Job_Application__c();
             jobApp.Position_Title__c = 'Test Position';
-            jobApp.Company__c = 'Test Company';
+            jobApp.Company_Name__c = 'Test Company';
             jobApp.Status__c = 'Applied';
             insert jobApp;
             
@@ -121,7 +121,7 @@ public inherited sharing class InterviewFeedbackDeploymentValidation {
         try {
             Job_Application__c jobApp = new Job_Application__c();
             jobApp.Position_Title__c = 'Test Position';
-            jobApp.Company__c = 'Test Company';
+            jobApp.Company_Name__c = 'Test Company';
             insert jobApp;
             
             Interview_Feedback__c feedback = new Interview_Feedback__c();
@@ -227,7 +227,7 @@ public inherited sharing class InterviewFeedbackDeploymentValidation {
             // Test that the components can access their data through Apex controllers
             Job_Application__c jobApp = new Job_Application__c();
             jobApp.Position_Title__c = 'Test Position';
-            jobApp.Company__c = 'Test Company';
+            jobApp.Company_Name__c = 'Test Company';
             insert jobApp;
             
             // Test dashboard data generation (used by performanceDashboard)
@@ -258,7 +258,7 @@ public inherited sharing class InterviewFeedbackDeploymentValidation {
             // Create test data with proper relationships
             Job_Application__c jobApp = new Job_Application__c();
             jobApp.Position_Title__c = 'Test Position';
-            jobApp.Company__c = 'Test Company';
+            jobApp.Company_Name__c = 'Test Company';
             jobApp.Status__c = 'Applied';
             insert jobApp;
             
@@ -393,7 +393,7 @@ public inherited sharing class InterviewFeedbackDeploymentValidation {
             // Create Job Application (assuming it exists from the base tracker)
             Job_Application__c jobApp = new Job_Application__c();
             jobApp.Position_Title__c = 'Software Engineer';
-            jobApp.Company__c = 'Tech Corp';
+            jobApp.Company_Name__c = 'Tech Corp';
             jobApp.Status__c = 'Applied';
             insert jobApp;
             

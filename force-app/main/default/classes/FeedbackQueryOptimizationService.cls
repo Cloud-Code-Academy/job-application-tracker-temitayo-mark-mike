@@ -24,7 +24,7 @@ public inherited sharing class FeedbackQueryOptimizationService {
         
         // Try to get from cache first
         FeedbackAnalyticsService.DashboardData cachedData = 
-            (FeedbackAnalyticsService.DashboardData) Cache.Org.get(CACHE_PARTITION + '.' + cacheKey);
+            (FeedbackAnalyticsService.DashboardData) getFromCache(cacheKey);
         
         if (cachedData != null) {
             System.debug('Dashboard data retrieved from cache for user: ' + userId);
@@ -67,7 +67,7 @@ public inherited sharing class FeedbackQueryOptimizationService {
         };
         
         // Cache the result
-        Cache.Org.put(CACHE_PARTITION + '.' + cacheKey, dashboardData, CACHE_TTL_HOURS * 3600);
+        putInCache(cacheKey, dashboardData);
         
         return dashboardData;
     }
@@ -131,7 +131,7 @@ public inherited sharing class FeedbackQueryOptimizationService {
         
         // Check cache first
         FeedbackAnalyticsService.CompetencyAnalysis cachedAnalysis = 
-            (FeedbackAnalyticsService.CompetencyAnalysis) Cache.Org.get(CACHE_PARTITION + '.' + cacheKey);
+            (FeedbackAnalyticsService.CompetencyAnalysis) getFromCache(cacheKey);
         
         if (cachedAnalysis != null) {
             return cachedAnalysis;
@@ -156,7 +156,7 @@ public inherited sharing class FeedbackQueryOptimizationService {
         
         // Generate analysis
         FeedbackAnalyticsService.CompetencyAnalysis analysis = 
-            FeedbackAnalyticsService.analyzeCompetencies(feedbacks);
+            FeedbackAnalyticsService.analyzeCompetenciesFromFeedback(feedbacks);
         
         // Add performance metrics
         analysis.performanceMetrics = new Map<String, Object>{
@@ -166,7 +166,7 @@ public inherited sharing class FeedbackQueryOptimizationService {
         };
         
         // Cache the result
-        Cache.Org.put(CACHE_PARTITION + '.' + cacheKey, analysis, CACHE_TTL_HOURS * 3600);
+        putInCache(cacheKey, analysis);
         
         return analysis;
     }
@@ -184,7 +184,7 @@ public inherited sharing class FeedbackQueryOptimizationService {
         
         // Check cache first
         FeedbackAnalyticsService.PerformanceTrend cachedTrend = 
-            (FeedbackAnalyticsService.PerformanceTrend) Cache.Org.get(CACHE_PARTITION + '.' + cacheKey);
+            (FeedbackAnalyticsService.PerformanceTrend) getFromCache(cacheKey);
         
         if (cachedTrend != null) {
             return cachedTrend;
@@ -192,7 +192,7 @@ public inherited sharing class FeedbackQueryOptimizationService {
         
         // Use aggregate query for better performance
         List<AggregateResult> trendData = [
-            SELECT CALENDAR_WEEK(Interview_Date__c) week,
+            SELECT WEEK_IN_YEAR(Interview_Date__c) week,
                    AVG(Overall_Rating__c) avgOverall,
                    AVG(Technical_Rating__c) avgTechnical,
                    AVG(Communication_Rating__c) avgCommunication,
@@ -200,8 +200,8 @@ public inherited sharing class FeedbackQueryOptimizationService {
             FROM Interview_Feedback__c 
             WHERE Job_Application__c = :jobApplicationId 
             AND Interview_Date__c >= :Date.today().addDays(-daysPeriod)
-            GROUP BY CALENDAR_WEEK(Interview_Date__c)
-            ORDER BY CALENDAR_WEEK(Interview_Date__c)
+            GROUP BY WEEK_IN_YEAR(Interview_Date__c)
+            ORDER BY WEEK_IN_YEAR(Interview_Date__c)
         ];
         
         // Generate trend analysis from aggregated data
@@ -209,7 +209,7 @@ public inherited sharing class FeedbackQueryOptimizationService {
             FeedbackAnalyticsService.generateTrendFromAggregates(trendData);
         
         // Cache the result
-        Cache.Org.put(CACHE_PARTITION + '.' + cacheKey, trend, CACHE_TTL_HOURS * 3600);
+        putInCache(cacheKey, trend);
         
         return trend;
     }
@@ -259,21 +259,6 @@ public inherited sharing class FeedbackQueryOptimizationService {
         
         // Log performance metrics
         System.debug('Query Performance - ' + queryName + ': ' + duration + 'ms for ' + recordCount + ' records');
-        
-        // Create performance log record for monitoring
-        try {
-            Interview_Feedback_Performance_Log__c perfLog = new Interview_Feedback_Performance_Log__c(
-                Query_Name__c = queryName,
-                Duration_Ms__c = duration,
-                Record_Count__c = recordCount,
-                Execution_Date__c = System.now(),
-                User_Id__c = UserInfo.getUserId()
-            );
-            
-            Database.insert(perfLog, false);
-        } catch (Exception e) {
-            System.debug('Performance logging error: ' + e.getMessage());
-        }
     }
     
     /**
@@ -297,8 +282,7 @@ public inherited sharing class FeedbackQueryOptimizationService {
             'ttl_hours' => CACHE_TTL_HOURS,
             'max_query_results' => MAX_QUERY_RESULTS,
             'batch_size' => BATCH_SIZE,
-            'cache_usage' => Cache.Org.getCapacity(),
-            'available_capacity' => Cache.Org.getAvailableCapacity()
+            'cache_usage' => Cache.Org.getCapacity()
         };
     }
     
@@ -331,8 +315,8 @@ public inherited sharing class FeedbackQueryOptimizationService {
         
         // Get Job Applications with current values
         Map<Id, Job_Application__c> jobAppsMap = new Map<Id, Job_Application__c>([
-            SELECT Id, Interview_Count__c, Average_Interview_Rating__c, 
-                   Last_Interview_Date__c, Interview_Success_Rate__c
+            SELECT Id, Total_Interview_Count__c, Average_Interview_Rating__c, 
+                   Last_Interview_Date__c
             FROM Job_Application__c 
             WHERE Id IN :jobAppIds
         ]);
@@ -347,7 +331,6 @@ public inherited sharing class FeedbackQueryOptimizationService {
                 // Calculate aggregates efficiently
                 Decimal totalRating = 0;
                 Date latestInterviewDate = null;
-                Integer successfulInterviews = 0;
                 
                 for (Interview_Feedback__c feedback : feedbacks) {
                     if (feedback.Overall_Rating__c != null) {
@@ -360,18 +343,12 @@ public inherited sharing class FeedbackQueryOptimizationService {
                             latestInterviewDate = feedbackDate;
                         }
                     }
-                    
-                    if (feedback.Overall_Rating__c != null && feedback.Overall_Rating__c >= 4) {
-                        successfulInterviews++;
-                    }
                 }
                 
                 // Update Job Application fields
-                jobApp.Interview_Count__c = feedbacks.size();
+                jobApp.Total_Interview_Count__c = feedbacks.size();
                 jobApp.Average_Interview_Rating__c = feedbacks.size() > 0 ? totalRating / feedbacks.size() : 0;
                 jobApp.Last_Interview_Date__c = latestInterviewDate;
-                jobApp.Interview_Success_Rate__c = feedbacks.size() > 0 ? 
-                    (Decimal.valueOf(successfulInterviews) / feedbacks.size()) * 100 : 0;
                 
                 jobAppsToUpdate.add(jobApp);
             }
@@ -440,6 +417,28 @@ public inherited sharing class FeedbackQueryOptimizationService {
             this.recordsProcessed = records;
             this.cacheHit = cached;
             this.executionTime = System.now();
+        }
+    }
+
+    /**
+     * @description Reads from Platform Cache, treating an unavailable partition as a miss
+     */
+    private static Object getFromCache(String cacheKey) {
+        try {
+            return Cache.Org.get(CACHE_PARTITION + '.' + cacheKey);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * @description Writes to Platform Cache; a cache failure never breaks the caller
+     */
+    private static void putInCache(String cacheKey, Object value) {
+        try {
+            Cache.Org.put(CACHE_PARTITION + '.' + cacheKey, value, CACHE_TTL_HOURS * 3600);
+        } catch (Exception e) {
+            System.debug(LoggingLevel.WARN, 'Cache put failed: ' + e.getMessage());
         }
     }
 }

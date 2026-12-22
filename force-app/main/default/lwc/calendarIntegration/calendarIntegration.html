@@ -1,272 +1,105 @@
 <template>
-    <div class="scheduler-container">
-        <!-- Page Header -->
-        <div class="page-header">
-            <div class="header-content">
-                <h1 class="page-title">
-                    <lightning-icon icon-name="utility:event" size="medium" class="header-icon"></lightning-icon>
-                    Interview Scheduler
-                </h1>
-                <p class="page-subtitle">Schedule and manage your upcoming interviews</p>
+    <div class="page">
+        <header class="page-header">
+            <div>
+                <h1 class="page-title">Interview calendar</h1>
+                <p class="page-subtitle">{headerText}</p>
             </div>
-            <div class="header-actions">
-                <lightning-button
-                    variant="neutral"
-                    label="Clear Form"
-                    icon-name="utility:clear"
-                    onclick={handleClearForm}
-                    disabled={isProcessing}>
-                </lightning-button>
-                <lightning-button
-                    variant="brand"
-                    label="Schedule Interview"
-                    icon-name="utility:check"
-                    onclick={handleScheduleInterview}
-                    disabled={isProcessing}
-                    class="slds-m-left_small">
-                </lightning-button>
-            </div>
-        </div>
+        </header>
 
-        <div class="scheduler-body">
-            <!-- Job Application Context Banner -->
-            <template if:true={jobApplicationData}>
-                <div class="context-banner">
-                    <lightning-icon icon-name="standard:account" size="small" class="banner-icon"></lightning-icon>
-                    <div class="banner-text">
-                        <span class="banner-company">{jobApplicationData.Company_Name__c}</span>
-                        <span class="banner-separator">&mdash;</span>
-                        <span class="banner-position">{jobApplicationData.Position_Title__c}</span>
-                        <span class="banner-status">{jobApplicationData.Status__c}</span>
-                    </div>
+        <div class="layout">
+            <section class="card">
+                <div class="card-header">
+                    <h2 class="card-title">Schedule an interview</h2>
                 </div>
-            </template>
-
-            <!-- Form Grid -->
-            <div class="form-section">
-                <div class="form-row">
-                    <div class="form-field full-width">
-                        <lightning-input
-                            type="text"
-                            label="Interview Subject"
-                            value={eventSubject}
-                            onchange={handleSubjectChange}
-                            placeholder="e.g., Technical Interview with John Doe"
-                            required>
-                        </lightning-input>
-                    </div>
-                </div>
-
-                <div class="form-row two-col">
-                    <div class="form-field">
-                        <lightning-input
-                            type="datetime-local"
-                            label="Start Date & Time"
-                            value={startDateTime}
-                            onchange={handleStartDateTimeChange}
-                            required>
-                        </lightning-input>
-                    </div>
-                    <div class="form-field">
-                        <lightning-input
-                            type="datetime-local"
-                            label="End Date & Time"
-                            value={endDateTime}
-                            onchange={handleEndDateTimeChange}
-                            required>
-                        </lightning-input>
-                    </div>
-                </div>
-
-                <div class="form-row two-col">
-                    <div class="form-field">
-                        <lightning-combobox
-                            name="interviewType"
-                            label="Interview Type"
-                            value={interviewType}
-                            placeholder="Select interview type..."
-                            options={interviewTypeOptions}
-                            onchange={handleInterviewTypeChange}>
-                        </lightning-combobox>
-                    </div>
-                    <div class="form-field">
-                        <lightning-combobox
-                            name="location"
-                            label="Location / Platform"
-                            value={location}
-                            placeholder="Select location or platform..."
-                            options={locationOptions}
-                            onchange={handleLocationChange}>
-                        </lightning-combobox>
-                    </div>
-                </div>
-
-                <div class="form-row">
-                    <div class="form-field full-width">
-                        <lightning-textarea
-                            label="Interview Notes"
-                            value={description}
-                            onchange={handleDescriptionChange}
-                            placeholder="Add any notes, preparation items, or special instructions..."
-                            rows="3">
-                        </lightning-textarea>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Validation Messages -->
-            <template if:true={validationMessages.length}>
-                <div class="validation-list">
-                    <template for:each={validationMessages} for:item="message">
-                        <div key={message.id} class={message.cssClass}>
-                            <span class="slds-assistive-text">{message.type}</span>
-                            <h2>{message.text}</h2>
-                        </div>
+                <div class="fields">
+                    <template lwc:if={showApplicationPicker}>
+                        <lightning-combobox class="wide" name="applicationId" label="Job application"
+                            value={applicationId} options={applicationOptions} required placeholder="Choose an application"
+                            onchange={handleApplicationChange}></lightning-combobox>
                     </template>
-                </div>
-            </template>
-
-            <!-- Quick Time Suggestions -->
-            <div class="suggestions-section">
-                <h2 class="section-title">
-                    <lightning-icon icon-name="utility:clock" size="x-small" class="section-icon"></lightning-icon>
-                    Quick Time Suggestions
-                </h2>
-                <div class="suggestions-grid">
-                    <template for:each={timeSuggestions} for:item="suggestion">
-                        <div key={suggestion.id} class="suggestion-chip"
-                             onclick={handleTimeSuggestionClick}
-                             data-start={suggestion.startDateTime}
-                             data-end={suggestion.endDateTime}>
-                            <lightning-icon icon-name="utility:clock" size="xx-small"></lightning-icon>
-                            <span>{suggestion.label}</span>
-                        </div>
-                    </template>
-                </div>
-            </div>
-
-            <!-- Conflict Check -->
-            <template if:true={conflictCheckResults.length}>
-                <div class="conflict-section">
-                    <h2 class="section-title conflict-title">
-                        <lightning-icon icon-name="utility:warning" size="x-small" variant="warning"></lightning-icon>
-                        Schedule Conflicts
-                    </h2>
-                    <template for:each={conflictCheckResults} for:item="conflict">
-                        <div key={conflict.id} class="conflict-row">
-                            <span class="conflict-time">{conflict.startTime} – {conflict.endTime}</span>
-                            <span class="conflict-subject">{conflict.subject}</span>
-                        </div>
-                    </template>
-                </div>
-            </template>
-
-            <!-- Check Availability -->
-            <div class="footer-bar">
-                <lightning-button
-                    variant="neutral"
-                    label="Check Availability"
-                    icon-name="utility:search"
-                    onclick={handleCheckAvailability}
-                    disabled={isProcessing}>
-                </lightning-button>
-            </div>
-
-            <!-- Processing Spinner -->
-            <template if:true={isProcessing}>
-                <div class="processing-overlay">
-                    <lightning-spinner alternative-text="Processing..." size="small"></lightning-spinner>
-                </div>
-            </template>
-
-            <!-- Success Toast -->
-            <template if:true={showSuccessMessage}>
-                <div class="success-banner">
-                    <lightning-icon icon-name="utility:success" size="small" variant="inverse"></lightning-icon>
-                    <span>Interview scheduled successfully! Check your calendar for details.</span>
-                </div>
-            </template>
-
-            <!-- Interview Calendar Timeline -->
-            <div class="calendar-section">
-                <div class="calendar-tabs">
-                    <div class={upcomingTabClass} data-tab="upcoming" onclick={handleCalendarTabClick}>
-                        <lightning-icon icon-name="utility:date_input" size="xx-small"></lightning-icon>
-                        Upcoming
-                        <span class="tab-badge">{upcomingCount}</span>
-                    </div>
-                    <div class={pastTabClass} data-tab="past" onclick={handleCalendarTabClick}>
-                        <lightning-icon icon-name="utility:clock" size="xx-small"></lightning-icon>
-                        Past (30 days)
-                        <span class="tab-badge">{pastCount}</span>
-                    </div>
-                </div>
-
-                <!-- Upcoming Interviews -->
-                <template if:true={showUpcomingTab}>
-                    <div class="event-list">
-                        <template if:true={hasUpcomingInterviews}>
-                            <template for:each={upcomingInterviews} for:item="interview">
-                                <div key={interview.id} class={interview.urgencyClass}>
-                                    <div class="event-date-col">
-                                        <span class="event-date">{interview.dateLabel}</span>
-                                        <span class="event-time">{interview.timeRange}</span>
-                                    </div>
-                                    <div class="event-details-col">
-                                        <span class="event-subject">{interview.subject}</span>
-                                        <span class="event-location">
-                                            <lightning-icon icon-name="utility:location" size="xx-small"></lightning-icon>
-                                            {interview.location}
-                                        </span>
-                                    </div>
-                                    <div class="event-status-col">
-                                        <span class="event-time-label">{interview.timeLabel}</span>
-                                    </div>
-                                </div>
+                    <lightning-combobox name="interviewType" label="Interview type" value={interviewType}
+                        options={interviewTypeOptions} placeholder="Choose a type"
+                        onchange={handleInterviewTypeChange}></lightning-combobox>
+                    <lightning-combobox name="location" label="Location" value={location} options={locationOptions}
+                        placeholder="Choose a location" onchange={handleFieldChange}></lightning-combobox>
+                    <lightning-input class="wide" name="eventSubject" label="Subject" value={eventSubject} required
+                        max-length="255" onchange={handleSubjectChange}></lightning-input>
+                    <div class="wide">
+                        <p class="chips-label">Suggested times (1 hour)</p>
+                        <div class="chips">
+                            <template for:each={timeSuggestions} for:item="slot">
+                                <button key={slot.start} type="button" class={slot.cssClass} aria-pressed={slot.isSelected}
+                                    data-start={slot.start} onclick={handleTimeSuggestionClick}>{slot.label}</button>
                             </template>
-                        </template>
-                        <template if:false={hasUpcomingInterviews}>
-                            <div class="empty-calendar">
-                                <lightning-icon icon-name="utility:event" size="small"></lightning-icon>
-                                <p>No upcoming interviews scheduled</p>
-                                <p class="empty-hint">Use the form above to schedule your next interview</p>
+                        </div>
+                    </div>
+                    <lightning-input type="datetime-local" name="startDateTime" label="Starts" value={startDateTime}
+                        timezone={timeZone} required onchange={handleStartDateTimeChange}></lightning-input>
+                    <lightning-input type="datetime-local" name="endDateTime" label="Ends" value={endDateTime}
+                        timezone={timeZone} required onchange={handleEndDateTimeChange}></lightning-input>
+                    <lightning-textarea class="wide" name="description" label="Notes" value={description}
+                        placeholder="Interviewers, topics to prepare, questions to ask"
+                        onchange={handleFieldChange}></lightning-textarea>
+                </div>
+
+                <div aria-live="polite">
+                    <template for:each={messages} for:item="message">
+                        <div key={message.text} class={message.cssClass}>{message.text}</div>
+                    </template>
+                    <template lwc:if={conflicts.length}>
+                        <div class="notice notice-error">
+                            <div>
+                                <strong>You are already booked at this time</strong>
+                                <ul class="conflicts">
+                                    <template for:each={conflicts} for:item="conflict">
+                                        <li key={conflict.id}>{conflict.subject}, {conflict.dateLabel} {conflict.timeRange}</li>
+                                    </template>
+                                </ul>
                             </div>
+                        </div>
+                    </template>
+                </div>
+
+                <div class="form-actions">
+                    <lightning-button label="Clear" onclick={handleClearForm} disabled={isProcessing}></lightning-button>
+                    <lightning-button label="Check availability" onclick={handleCheckAvailability}
+                        disabled={isProcessing}></lightning-button>
+                    <lightning-button variant="brand" label="Schedule interview" onclick={handleScheduleInterview}
+                        disabled={isProcessing}></lightning-button>
+                </div>
+            </section>
+
+            <section class="card">
+                <div class="tabs" role="tablist" aria-label="Your interviews">
+                    <template for:each={tabs} for:item="tab">
+                        <button key={tab.name} type="button" role="tab" class="tab" data-tab={tab.name}
+                            aria-selected={tab.selected} onclick={handleTabClick}>{tab.label}</button>
+                    </template>
+                </div>
+                <template lwc:if={calendarError}>
+                    <div class="notice notice-error" role="alert">{calendarError}</div>
+                </template>
+                <template lwc:elseif={visibleInterviews.length}>
+                    <div class="rows" role="tabpanel">
+                        <template for:each={visibleInterviews} for:item="interview">
+                            <button key={interview.id} type="button" class="row" data-id={interview.id} onclick={handleOpenEvent}>
+                                <span class="row-main">
+                                    <span class="row-title event-title">{interview.subject}</span>
+                                    <span class="row-sub">{interview.dateLabel}, {interview.timeRange}</span>
+                                    <span class="row-sub">{interview.location}</span>
+                                </span>
+                                <span class={interview.whenClass}>{interview.when}</span>
+                            </button>
                         </template>
                     </div>
                 </template>
-
-                <!-- Past Interviews -->
-                <template if:true={showPastTab}>
-                    <div class="event-list">
-                        <template if:true={hasPastInterviews}>
-                            <template for:each={pastInterviews} for:item="interview">
-                                <div key={interview.id} class="event-card event-past">
-                                    <div class="event-date-col">
-                                        <span class="event-date">{interview.dateLabel}</span>
-                                        <span class="event-time">{interview.timeRange}</span>
-                                    </div>
-                                    <div class="event-details-col">
-                                        <span class="event-subject">{interview.subject}</span>
-                                        <span class="event-location">
-                                            <lightning-icon icon-name="utility:location" size="xx-small"></lightning-icon>
-                                            {interview.location}
-                                        </span>
-                                    </div>
-                                    <div class="event-status-col">
-                                        <span class="event-time-label">{interview.timeLabel}</span>
-                                    </div>
-                                </div>
-                            </template>
-                        </template>
-                        <template if:false={hasPastInterviews}>
-                            <div class="empty-calendar">
-                                <lightning-icon icon-name="utility:clock" size="small"></lightning-icon>
-                                <p>No past interviews in the last 30 days</p>
-                            </div>
-                        </template>
+                <template lwc:else>
+                    <div class="empty" role="tabpanel">
+                        <p class="empty-title">{emptyTitle}</p>
                     </div>
                 </template>
-            </div>
+            </section>
         </div>
     </div>
 </template>

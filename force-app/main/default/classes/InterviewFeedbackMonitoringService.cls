@@ -229,11 +229,11 @@ public inherited sharing class InterviewFeedbackMonitoringService {
             }
             
             // Check concurrent user capacity
-            Integer activeUsers = [
-                SELECT COUNT(DISTINCT CreatedById)
+            Integer activeUsers = (Integer) [
+                SELECT COUNT_DISTINCT(CreatedById) userCount
                 FROM Interview_Feedback__c
                 WHERE CreatedDate = LAST_N_DAYS:1
-            ][0].expr0;
+            ][0].get('userCount');
             
             if (activeUsers > 500) { // Threshold for concurrent users
                 item.addIssue('High concurrent user count: ' + activeUsers + ' active users');
@@ -283,7 +283,7 @@ public inherited sharing class InterviewFeedbackMonitoringService {
             
             // Check sharing token generation
             try {
-                String testToken = FeedbackSharingService.generateShareToken();
+                String testToken = FeedbackSharingService.generateSecureToken();
                 if (String.isBlank(testToken)) {
                     item.addIssue('Share token generation failed');
                 }
