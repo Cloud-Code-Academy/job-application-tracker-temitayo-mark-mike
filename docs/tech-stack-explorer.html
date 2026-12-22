@@ -446,9 +446,9 @@ body:has(dialog[open]) { overflow: hidden; }
   <div class="head"><h2>Two things to play with</h2><p>Reading about an idea is one thing. Watching it react is another.</p></div>
   <div class="lab">
     <div class="panel">
-      <h3>One salary, two answers</h3>
-      <p class="sub">Your repo has two sets of tax rules. The trigger uses numbers written into <code>SalaryCalculationService</code>. The calculator screen reads newer ones from Custom Metadata. Switch between them.</p>
-      <div class="seg" id="years" role="group" aria-label="Tax rules"><button data-y="2023" aria-pressed="true">Trigger, 2023</button><button data-y="2025" aria-pressed="false">Calculator, 2025</button></div>
+      <h3>Why settings beat hard-coding</h3>
+      <p class="sub">Saved records once used 2023 tax numbers written into <code>SalaryCalculationService</code>, while the calculator read 2025 ones from Custom Metadata. Now both read the metadata. Switch back to see what the old code cost you.</p>
+      <div class="seg" id="years" role="group" aria-label="Tax rules"><button data-y="2025" aria-pressed="true">Current, 2025</button><button data-y="2023" aria-pressed="false">Old code, 2023</button></div>
       <div class="gross"><span aria-hidden="true">$</span><input id="salaryNum" inputmode="numeric" autocomplete="off"><label for="salaryNum">a year, before tax</label></div>
       <input class="slider" id="salaryRange" type="range" min="30000" max="250000" step="1000" value="120000" aria-label="Salary">
       <div class="split" id="split" aria-hidden="true"></div><div class="parts" id="parts"></div>
@@ -594,7 +594,7 @@ print(f"Loaded {sum(r['success'] for r in results)} applications")` }
     project: [
       '<code>SalaryCalculationService.cls</code> uses classes, static methods and strong types: exactly how Java is written.',
       'Your <b>trigger → handler → service</b> layering is the same layered-architecture pattern found in Java Spring applications.',
-      '<b>36 test classes</b> with <code>@IsTest</code> mirror Java\'s JUnit <code>@Test</code> style almost one-to-one.'
+      '<b>38 test classes</b> with <code>@IsTest</code> mirror Java\'s JUnit <code>@Test</code> style almost one-to-one.'
     ],
     twin: 'Apex',
     levelUp: 'Port <code>SalaryCalculationService</code> tax-bracket logic to a plain Java class plus a JUnit test. Notice how little changes.',
@@ -1116,7 +1116,7 @@ const ARCH = [
       text: 'One repository for code, metadata and docs. Husky and lint-staged are configured in package.json, but the hook file is missing, so commits aren\'t checked automatically yet.' },
     { id: 'ci', title: 'GitHub Actions', sub: 'started by hand', techs: ['cicd', 'docker'],
       text: 'A workflow deploys to a disposable scratch org, runs the Apex tests and scans the code. It is started by hand today.' },
-    { id: 'tests', title: 'Tests', sub: '36 Apex classes, 8 Jest suites', techs: ['java', 'js', 'cicd'],
+    { id: 'tests', title: 'Tests', sub: '38 Apex classes, 8 Jest suites', techs: ['java', 'js', 'cicd'],
       text: 'Apex tests mirror JUnit; component tests use Jest. Automated tests are what make CI/CD trustworthy.' },
     { id: 'docs', title: 'Docs', sub: 'docs/ and documentationViewer', techs: ['comm', 'mentor', 'lead'],
       text: 'Learning, admin and API guides, plus docs inside the app. Communication and mentoring, written down.' }
@@ -1127,7 +1127,7 @@ const TRACES = [
   { id: 'salary', label: 'Change a salary', intro: 'You edit Salary on an application and press Save.', steps: [
     ['JobApplicationTrigger', 'Fires before the record is written and calls the handler.', 'A database trigger or an Express middleware'],
     ['JobApplicationTriggerHandler', 'beforeUpdate() compares old and new values and keeps only records whose salary changed.', 'A controller'],
-    ['SalaryCalculationService', 'Works out federal tax, Social Security, Medicare and take-home pay, then sets the fields.', 'A plain Java or Python service class'],
+    ['SalaryCalculationService', 'Reads the tax rules from Custom Metadata, works out each tax and take-home pay, then sets the fields.', 'A plain Java or Python service class'],
     ['Job_Application__c', 'Salesforce saves the record once, with the new figures already on it.', 'A committed SQL transaction'] ] },
   { id: 'status', label: 'Move to Interviewing', intro: 'You change Status to Interviewing.', steps: [
     ['JobApplicationTrigger', 'Fires before and after the save.', 'Lifecycle hooks'],
@@ -1461,7 +1461,7 @@ const GOALS = [
     ['cicd', 'Quality gates let a team move fast without breaking things.'] ] }
 ];
 
-/* Two rule sets that both exist in this repo. */
+/* 2025 matches Tax_Configuration__mdt; 2023 is what the code used to hard-code. */
 const TAX = {
   2023: { deduction: 13850, ssWageBase: 160200, brackets: [[0, 11000, .10], [11000, 44725, .12], [44725, 95375, .22], [95375, 182050, .24], [182050, 231250, .32], [231250, 578125, .35], [578125, 999999999, .37]] },
   2025: { deduction: 15000, ssWageBase: 176100, brackets: [[0, 11925, .10], [11925, 48475, .12], [48475, 103350, .22], [103350, 197300, .24], [197300, 250525, .32], [250525, 626350, .35], [626350, 999999999, .37]] }
@@ -1678,7 +1678,7 @@ function pay(gross, year) {
   const ss = Math.min(gross, t.ssWageBase) * SS_RATE, med = gross * MEDICARE_RATE;
   return { home: gross - fed - ss - med, fed, ss, med };
 }
-let year = 2023, gross = 120000;
+let year = 2025, gross = 120000;
 function renderPay(typing) {
   const p = pay(gross, year), other = pay(gross, 2025).home - pay(gross, 2023).home, r = $('#salaryRange');
   r.value = gross; r.style.setProperty('--p', (r.value - r.min) / (r.max - r.min) * 100 + '%'); r.setAttribute('aria-valuetext', money(gross));
@@ -1686,7 +1686,7 @@ function renderPay(typing) {
   const rows = [['Take-home pay', p.home], ['Federal income tax', p.fed], ['Social Security', p.ss], ['Medicare', p.med]];
   $('#split').innerHTML = rows.map(([, v], i) => `<i data-seg="${i}" style="flex:${v} 0 0;background:var(--s${i + 1})"></i>`).join('');
   $('#parts').innerHTML = rows.map(([l, v], i) => `<div data-seg="${i}"><i style="background:var(--s${i + 1})"></i><span>${l}</span><b>${money(v)}</b><em>${(gross ? v / gross * 100 : 0).toFixed(1)}%</em></div>`).join('') + `<div class="sum"><span>Take-home each month</span><b>${money(p.home / 12)}</b></div>`;
-  $('#gap').innerHTML = `The trigger and the calculator disagree by <b>${money(Math.abs(other))} a year</b>. If the trigger read the same Custom Metadata as the calculator, they'd always match.`;
+  $('#gap').innerHTML = `The old numbers were out by <b>${money(Math.abs(other))} a year</b> at this salary. Next time the rules change, an admin updates one Custom Metadata record and no code changes.`;
 }
 $('#years').addEventListener('click', e => { const b = e.target.closest('[data-y]'); if (!b) return; year = +b.dataset.y; $$('#years button').forEach(x => x.setAttribute('aria-pressed', x === b)); renderPay(); });
 $('#salaryRange').addEventListener('input', e => { gross = +e.target.value; renderPay(); });

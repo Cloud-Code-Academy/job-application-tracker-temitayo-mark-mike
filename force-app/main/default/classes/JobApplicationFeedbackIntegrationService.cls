@@ -6,6 +6,10 @@
  */
 public with sharing class JobApplicationFeedbackIntegrationService {
     
+    private static final String STATUS_INTERVIEWING = 'Interviewing';
+    private static final String STATUS_CLOSED = 'Closed';
+    private static final Set<String> FINISHED_STATUSES = new Set<String>{ 'Accepted', STATUS_CLOSED };
+    
     /**
      * @description Updates job application metrics when feedback is created or updated
      * @param feedbackRecords List of interview feedback records
@@ -69,7 +73,9 @@ public with sharing class JobApplicationFeedbackIntegrationService {
             return;
         }
         
-        List<Job_Application__c> jobAppsToUpdate = new List<Job_Application__c>();
+        // One status per application, because a save can hold several feedback records for it.
+        // Closed wins, as it would if the records were saved one at a time.
+        Map<Id, String> statusByJobApp = new Map<Id, String>();
         
         for (Interview_Feedback__c feedback : feedbackRecords) {
             if (feedback.Job_Application__c == null) {
@@ -78,11 +84,28 @@ public with sharing class JobApplicationFeedbackIntegrationService {
             
             String newStatus = determineStatusFromFeedback(feedback);
             
-            if (String.isNotBlank(newStatus)) {
-                Job_Application__c jobApp = new Job_Application__c(
-                    Id = feedback.Job_Application__c,
-                    Status__c = newStatus
-                );
+            if (String.isNotBlank(newStatus) && statusByJobApp.get(feedback.Job_Application__c) != STATUS_CLOSED) {
+                statusByJobApp.put(feedback.Job_Application__c, newStatus);
+            }
+        }
+        
+        if (statusByJobApp.isEmpty()) {
+            return;
+        }
+        
+        List<Job_Application__c> jobAppsToUpdate = new List<Job_Application__c>();
+        
+        // Finished applications keep their status: late feedback is still worth recording,
+        // and Status_Progression_Validation would reject moving them back to Interviewing
+        for (Job_Application__c jobApp : [
+            SELECT Id, Status__c
+            FROM Job_Application__c
+            WHERE Id IN :statusByJobApp.keySet()
+            AND Status__c NOT IN :FINISHED_STATUSES
+        ]) {
+            String newStatus = statusByJobApp.get(jobApp.Id);
+            if (jobApp.Status__c != newStatus) {
+                jobApp.Status__c = newStatus;
                 jobAppsToUpdate.add(jobApp);
             }
         }
@@ -331,16 +354,16 @@ public with sharing class JobApplicationFeedbackIntegrationService {
         
         // High rating suggests moving to next stage
         if (feedback.Overall_Rating__c >= 4.5) {
-            return 'Interviewing'; // Keep in interviewing until final decision
+            return STATUS_INTERVIEWING; // Keep in interviewing until final decision
         }
         
-        // Very low rating might indicate rejection
+        // Very low rating suggests the application is over
         if (feedback.Overall_Rating__c <= 2.0) {
-            return 'Rejected';
+            return STATUS_CLOSED;
         }
         
         // Medium ratings keep status as interviewing
-        return 'Interviewing';
+        return STATUS_INTERVIEWING;
     }
     
     /**

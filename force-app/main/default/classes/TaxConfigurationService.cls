@@ -7,7 +7,7 @@
 public with sharing class TaxConfigurationService {
 
     /**
-     * @description Gets the active tax configuration for the LWC salary calculator.
+     * @description Gets the active tax configuration for the salary calculator and record automation.
      *              Falls back to hard-coded 2025 defaults if no CMDT record exists.
      * @return Map with keys: standardDeduction, socialSecurityRate, socialSecurityWageBase,
      *         medicareRate, taxBrackets (List of bracket maps), taxYear
@@ -48,6 +48,8 @@ public with sharing class TaxConfigurationService {
         // Parse tax brackets JSON
         if (String.isNotBlank(config.Tax_Brackets_JSON__c)) {
             result.put('taxBrackets', JSON.deserializeUntyped(config.Tax_Brackets_JSON__c));
+        } else {
+            result.put('taxBrackets', getDefaultConfiguration().get('taxBrackets'));
         }
 
         result.put('source', 'Custom Metadata');
