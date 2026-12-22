@@ -46,8 +46,6 @@ Trigger → TriggerHandler → Service classes → LWC (via @AuraEnabled/@wire)
 | `calendarIntegration` | Interview scheduling with conflict detection |
 | `applicationAnalyticsDashboard` | Application pipeline analytics with Kanban board |
 | `interviewFeedbackCollector` | Feedback entry form with competency ratings |
-| `mobileFeedbackCapture` | Mobile-optimized feedback capture |
-| `performanceDashboard` | Chart.js analytics dashboard |
 | `errorPanel` | Reusable error display with retry capability |
 | `securityGovernanceDashboard` | Compliance monitoring dashboard |
 | `executiveKpiDashboard` | Executive KPI summary |
@@ -84,8 +82,6 @@ sf org open --target-org myCapstoneOrg
 
 Checked offline with apex-ls and Jest, not against an org:
 
-- These Apex files do not compile because they use methods, fields or objects that were never created: `FeedbackQueryOptimizationService` (+Test), `InterviewFeedbackDataMigration`, `InterviewFeedbackDeploymentValidation`, and the `InterviewFeedback*Test` classes `Accessibility`, `Comprehensive`, `ErrorHandling`, `Integration`, `Load` and `Performance`
-- `mobileFeedbackCapture` and `performanceDashboard` do not compile: their Apex methods and several handlers were never written
 - `interviewFeedbackCollector` Jest tests read private properties, so they all fail
 - `securityGovernanceDashboard`, `performanceOptimizationDashboard` and `integrationDeploymentDashboard` show some sample figures, labelled "Demo data" on the page
 

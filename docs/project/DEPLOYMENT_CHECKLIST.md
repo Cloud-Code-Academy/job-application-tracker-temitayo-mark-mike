@@ -59,7 +59,6 @@
 ### Manual Testing
 - [ ] Create test interview feedback record
 - [ ] Verify dashboard displays correctly
-- [ ] Test mobile feedback capture
 - [ ] Validate sharing functionality
 - [ ] Check analytics and reporting features
 

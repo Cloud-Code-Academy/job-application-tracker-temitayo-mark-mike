@@ -205,11 +205,6 @@ try {
     Database.QueryLocator retentionQL = retentionBatch.start(null);
     System.debug('✓ FeedbackDataRetentionBatch working correctly');
     
-    // Test InterviewFeedbackMigrationBatch
-    InterviewFeedbackMigrationBatch migrationBatch = new InterviewFeedbackMigrationBatch();
-    Database.QueryLocator migrationQL = migrationBatch.start(null);
-    System.debug('✓ InterviewFeedbackMigrationBatch working correctly');
-    
 } catch (Exception e) {
     System.debug('✗ Batch Classes test failed: ' + e.getMessage());
     allTestsPassed = false;
