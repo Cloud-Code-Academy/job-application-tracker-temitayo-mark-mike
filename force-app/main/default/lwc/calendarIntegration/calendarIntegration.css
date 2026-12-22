@@ -184,6 +184,12 @@
     --sds-c-icon-color-foreground: #ffffff;
 }
 
+.suggestion-chip:focus-visible,
+.calendar-tab:focus-visible {
+    outline: 2px solid #0176d3;
+    outline-offset: 2px;
+}
+
 /* Conflict Section */
 .conflict-section {
     background: #fffbeb;
@@ -347,6 +353,8 @@
     font-weight: 600;
     color: #64748b;
     cursor: pointer;
+    background: none;
+    border: 0;
     border-bottom: 2px solid transparent;
     margin-bottom: -2px;
     transition: all 0.15s ease;
@@ -476,7 +484,7 @@
 .empty-calendar {
     text-align: center;
     padding: 2rem 1rem;
-    color: #94a3b8;
+    color: #64748b;
 }
 
 .empty-calendar p {
@@ -486,7 +494,7 @@
 
 .empty-hint {
     font-size: 0.75rem;
-    color: #cbd5e1;
+    color: #64748b;
 }
 
 /* Responsive for calendar */

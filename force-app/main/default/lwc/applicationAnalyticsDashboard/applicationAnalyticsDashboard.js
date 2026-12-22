@@ -4,10 +4,22 @@ import { NavigationMixin } from 'lightning/navigation';
 import { refreshApex } from '@salesforce/apex';
 import getApplicationAnalytics from '@salesforce/apex/ApplicationAnalyticsService.getApplicationAnalytics';
 
+// One entry per Status__c value, used by the chart, the pipeline and the activity list
+const STATUS_STYLES = {
+    Saved: { color: '#64748b', tint: '#f1f5f9', icon: 'utility:bookmark' },
+    Applying: { color: '#0d9488', tint: '#ccfbf1', icon: 'utility:edit' },
+    Applied: { color: '#2563eb', tint: '#dbeafe', icon: 'utility:send' },
+    Interviewing: { color: '#d97706', tint: '#fef3c7', icon: 'utility:people' },
+    Negotiating: { color: '#9333ea', tint: '#f3e8ff', icon: 'utility:comments' },
+    Accepted: { color: '#059669', tint: '#d1fae5', icon: 'utility:success' },
+    Closed: { color: '#475569', tint: '#e2e8f0', icon: 'utility:close' }
+};
+const STATUS_ORDER = Object.keys(STATUS_STYLES);
+
 export default class ApplicationAnalyticsDashboard extends NavigationMixin(LightningElement) {
     
     // Component state
-    isLoading = false;
+    isLoading = true;
     errorMessage = '';
     analyticsData = {};
     
@@ -18,6 +30,7 @@ export default class ApplicationAnalyticsDashboard extends NavigationMixin(Light
     @wire(getApplicationAnalytics)
     wiredAnalytics(result) {
         this.wiredAnalyticsResult = result;
+        this.isLoading = !result.data && !result.error;
         if (result.data) {
             this.analyticsData = result.data;
             this.errorMessage = '';
@@ -47,64 +60,51 @@ export default class ApplicationAnalyticsDashboard extends NavigationMixin(Light
     }
     
     get statusBreakdown() {
-        const breakdown = this.analyticsData.statusBreakdown || [];
         const total = this.totalApplications;
         
-        const colors = {
-            'Applied': '#1589ee',
-            'Interviewing': '#ff9500',
-            'Negotiating': '#9333ea',
-            'Accepted': '#10b981',
-            'Closed': '#6b7280'
-        };
-        
-        return breakdown.map(item => {
-            const percentage = total > 0 ? (item.count / total) * 100 : 0;
+        return [...(this.analyticsData.statusBreakdown || [])]
+            .sort((a, b) => STATUS_ORDER.indexOf(a.label) - STATUS_ORDER.indexOf(b.label))
+            .map(item => {
+                const percentage = total > 0 ? (item.count / total) * 100 : 0;
+                const { color } = this.getStatusStyle(item.label);
+                return {
+                    ...item,
+                    colorStyle: `background-color: ${color}`,
+                    fillStyle: `width: ${percentage}%; background-color: ${color}`
+                };
+            });
+    }
+    
+    get recentActivity() {
+        return (this.analyticsData.recentActivity || []).map(activity => {
+            const { icon, tint } = this.getStatusStyle(activity.status);
             return {
-                ...item,
-                colorStyle: `background-color: ${colors[item.label] || '#6b7280'}`,
-                fillStyle: `width: ${percentage}%; background-color: ${colors[item.label] || '#6b7280'}`
+                ...activity,
+                icon,
+                iconStyle: `background-color: ${tint}`,
+                timeAgo: this.formatTimeAgo(activity.lastModified)
             };
         });
     }
     
-    get recentActivity() {
-        const activities = this.analyticsData.recentActivity || [];
-        
-        const iconMap = {
-            'Applied': '📝',
-            'Interviewing': '🎤',
-            'Negotiating': '💼',
-            'Accepted': '🎉',
-            'Closed': '❌'
-        };
-        
-        const colorMap = {
-            'Applied': 'background-color: #e0f2fe',
-            'Interviewing': 'background-color: #fff3e0',
-            'Negotiating': 'background-color: #f3e8ff',
-            'Accepted': 'background-color: #ecfdf5',
-            'Closed': 'background-color: #f9fafb'
-        };
-        
-        return activities.map(activity => ({
-            ...activity,
-            icon: iconMap[activity.status] || '📋',
-            iconStyle: colorMap[activity.status] || 'background-color: #f9fafb',
-            timeAgo: this.formatTimeAgo(activity.lastModified)
-        }));
-    }
-    
     get pipelineStages() {
-        const pipeline = this.analyticsData.pipeline || [];
-        
-        return pipeline.map(stage => ({
+        return (this.analyticsData.pipeline || []).map(stage => ({
             ...stage,
+            isEmpty: stage.applications.length === 0,
+            countStyle: `background-color: ${this.getStatusStyle(stage.name).color}`,
             applications: stage.applications.map(app => ({
                 ...app,
                 dateFormatted: this.formatDate(app.applicationDate)
             }))
         }));
+    }
+    
+    get hasData() {
+        return this.totalApplications > 0;
+    }
+    
+    getStatusStyle(status) {
+        return STATUS_STYLES[status] || STATUS_STYLES.Closed;
     }
     
     get averageSalary() {
@@ -205,10 +205,11 @@ export default class ApplicationAnalyticsDashboard extends NavigationMixin(Light
     formatDate(dateString) {
         if (!dateString) return '';
         
-        const date = new Date(dateString);
-        return date.toLocaleDateString('en-US', {
+        // Apex dates have no time and parse as midnight UTC, which is the day before in the Americas
+        return new Date(dateString).toLocaleDateString('en-US', {
             month: 'short',
-            day: 'numeric'
+            day: 'numeric',
+            timeZone: 'UTC'
         });
     }
     
@@ -238,27 +239,24 @@ export default class ApplicationAnalyticsDashboard extends NavigationMixin(Light
     }
     
     generateCSVData() {
-        const headers = ['Company', 'Position', 'Status', 'Application Date', 'Salary'];
-        const rows = [];
+        const rows = [['Company', 'Position', 'Status', 'Application Date', 'Salary']];
         
-        // Add headers
-        rows.push(headers.join(','));
-        
-        // Add data from pipeline
         this.pipelineStages.forEach(stage => {
             stage.applications.forEach(app => {
-                const row = [
-                    `"${app.company}"`,
-                    `"${app.position}"`,
-                    `"${stage.name}"`,
-                    `"${app.applicationDate}"`,
-                    `"${app.salary || 'N/A'}"`
-                ];
-                rows.push(row.join(','));
+                rows.push([app.company, app.position, stage.name, app.applicationDate, app.salary]);
             });
         });
         
-        return rows.join('\n');
+        return rows.map(row => row.map(value => this.toCSVValue(value)).join(',')).join('\n');
+    }
+    
+    toCSVValue(value) {
+        let text = String(value ?? '');
+        // Spreadsheets run cells that start with these as formulas
+        if (/^[=+\-@]/.test(text)) {
+            text = `'${text}`;
+        }
+        return `"${text.replace(/"/g, '""')}"`;
     }
     
     showToast(title, message, variant) {
@@ -267,26 +265,5 @@ export default class ApplicationAnalyticsDashboard extends NavigationMixin(Light
             message,
             variant
         }));
-    }
-    
-    // Lifecycle hooks
-    connectedCallback() {
-        // Component initialization
-        this.loadAnalytics();
-    }
-    
-    async loadAnalytics() {
-        this.isLoading = true;
-        this.errorMessage = '';
-        
-        try {
-            // Analytics will be loaded via wire adapter
-            // This method can be used for additional initialization
-        } catch (error) {
-            this.errorMessage = 'Failed to initialize analytics';
-            console.error('Initialization error:', error);
-        } finally {
-            this.isLoading = false;
-        }
     }
 }

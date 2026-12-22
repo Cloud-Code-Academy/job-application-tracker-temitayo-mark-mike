@@ -273,10 +273,8 @@ public with sharing class ExecutiveReportingService {
             }
         }
         
-        // Calculate time to response (placeholder - would need additional fields)
-        velocity.put('averageResponseTime', 5.2); // Days
-        velocity.put('averageInterviewTime', 12.5); // Days from application to interview
-        velocity.put('averageOfferTime', 25.8); // Days from application to offer
+        // Response, interview and offer dates are not stored, so no averages are reported
+
         
         return velocity;
     }

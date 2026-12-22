@@ -177,7 +177,9 @@ public with sharing class ApplicationAnalyticsService {
         }
         
         // Define status order for pipeline
-        List<String> statusOrder = new List<String>{'Applied', 'Interviewing', 'Negotiating', 'Accepted', 'Closed'};
+        List<String> statusOrder = new List<String>{
+            'Saved', 'Applying', 'Applied', 'Interviewing', 'Negotiating', 'Accepted', 'Closed'
+        };
         
         List<Map<String, Object>> pipeline = new List<Map<String, Object>>();
         
@@ -329,7 +331,8 @@ public with sharing class ApplicationAnalyticsService {
             metrics.put('totalApplications', applications.size());
             metrics.put('interviewRate', calculateInterviewRate(applications));
             metrics.put('successRate', calculateSuccessRate(applications));
-            metrics.put('averageResponseTime', calculateAverageResponseTime(applications));
+            // Employer response dates are not stored, so there is nothing to average yet
+            metrics.put('averageResponseTime', null);
             
             return metrics;
             
@@ -339,17 +342,6 @@ public with sharing class ApplicationAnalyticsService {
         }
     }
     
-    /**
-     * @description Calculates average response time (placeholder implementation)
-     * @param applications List of job applications
-     * @return Average response time in days
-     */
-    private static Decimal calculateAverageResponseTime(List<Job_Application__c> applications) {
-        // This is a simplified implementation
-        // In a real scenario, you'd track when responses were received
-        return 7.5; // Placeholder: 7.5 days average
-    }
-
     /**
      * @description Gets paginated job applications for dashboard list views.
      *              Prevents governor limit issues with large data volumes.
@@ -422,5 +414,81 @@ public with sharing class ApplicationAnalyticsService {
             System.debug(LoggingLevel.ERROR, 'Error in getApplicationsPaginated: ' + e.getMessage());
             throw new AuraHandledException('Failed to load applications: ' + e.getMessage());
         }
+    }
+    
+    /**
+     * @description Gets the figures for the record page dashboard
+     * @param timeframeDays Number of days to look back, or 'all'
+     * @return Map containing totals, status counts, salary figures and top companies
+     */
+    @AuraEnabled(cacheable=true)
+    public static Map<String, Object> getJobApplicationStats(String timeframeDays) {
+        Date startDate = String.isNotBlank(timeframeDays) && timeframeDays.isNumeric()
+            ? Date.today().addDays(-Integer.valueOf(timeframeDays))
+            : Date.newInstance(1900, 1, 1);
+        
+        Map<String, Integer> statusCounts = new Map<String, Integer>();
+        Map<String, Integer> companyCounts = new Map<String, Integer>();
+        List<Job_Application__c> applications = new List<Job_Application__c>();
+        
+        for (Job_Application__c app : [
+            SELECT Id, Company_Name__c, Status__c, Salary__c, Application_Date__c, CreatedDate
+            FROM Job_Application__c
+            WHERE OwnerId = :UserInfo.getUserId()
+        ]) {
+            // Applications not submitted yet have no application date
+            Date appDate = app.Application_Date__c != null ? app.Application_Date__c : app.CreatedDate.date();
+            if (appDate >= startDate) {
+                applications.add(app);
+                increment(statusCounts, app.Status__c);
+                increment(companyCounts, app.Company_Name__c);
+            }
+        }
+        
+        Map<String, Object> stats = getSalaryAnalytics(applications);
+        stats.put('totalApplications', applications.size());
+        stats.put('statusBreakdown', statusCounts);
+        stats.put('interviewRate', calculateInterviewRate(applications));
+        stats.put('successRate', calculateSuccessRate(applications));
+        stats.put('topCompanies', getTopCompanies(companyCounts, 5));
+        return stats;
+    }
+    
+    /**
+     * @description Gets the current user's most recently changed applications
+     * @param limitCount Number of records to return (1 to 50)
+     * @return List of job applications
+     */
+    @AuraEnabled(cacheable=true)
+    public static List<Job_Application__c> getRecentApplications(Integer limitCount) {
+        Integer rowLimit = limitCount == null ? 5 : Math.max(1, Math.min(limitCount, 50));
+        return [
+            SELECT Id, Name, Company_Name__c, Position_Title__c, Status__c, Salary__c, Application_Date__c
+            FROM Job_Application__c
+            WHERE OwnerId = :UserInfo.getUserId()
+            ORDER BY LastModifiedDate DESC
+            LIMIT :rowLimit
+        ];
+    }
+    
+    private static void increment(Map<String, Integer> counts, String key) {
+        counts.put(key, counts.containsKey(key) ? counts.get(key) + 1 : 1);
+    }
+    
+    private static List<Map<String, Object>> getTopCompanies(Map<String, Integer> companyCounts, Integer maxCompanies) {
+        List<Integer> counts = companyCounts.values();
+        counts.sort();
+        
+        List<Map<String, Object>> topCompanies = new List<Map<String, Object>>();
+        Set<String> added = new Set<String>();
+        for (Integer i = counts.size() - 1; i >= 0 && topCompanies.size() < maxCompanies; i--) {
+            for (String company : companyCounts.keySet()) {
+                if (companyCounts.get(company) == counts[i] && added.add(company)) {
+                    topCompanies.add(new Map<String, Object>{ 'name' => company, 'count' => counts[i] });
+                    break;
+                }
+            }
+        }
+        return topCompanies;
     }
 }

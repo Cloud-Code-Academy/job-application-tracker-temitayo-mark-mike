@@ -2,8 +2,9 @@
 <ValidationRule xmlns="http://soap.sforce.com/2006/04/metadata">
     <fullName>Application_Date_Validation</fullName>
     <active>true</active>
-    <description>Validates application date is not in the future and not too far in the past</description>
+    <description>Validates application date is not in the future and not too far in the past, when the date is entered or changed</description>
     <errorConditionFormula>AND(
+    OR(ISNEW(), ISCHANGED(Application_Date__c)),
     NOT(ISBLANK(Application_Date__c)),
     OR(
         Application_Date__c &gt; TODAY(),

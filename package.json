@@ -19,24 +19,23 @@
     "org:open": "sf org open --target-org myCapstoneOrg",
     "org:status": "sf org display --target-org myCapstoneOrg",
     "org:assign-permset": "sf org assign permset --name Job_Application_Manager",
-    "setup:complete": "npm run org:setup && npm run org:deploy && npm run org:assign-permset"
+    "setup:complete": "npm run org:setup && npm run org:deploy && npm run org:assign-permset",
+    "docs:learning": "node scripts/learning-path/build.js"
   },
   "devDependencies": {
-    "@lwc/eslint-plugin-lwc": "^1.1.2",
+    "@lwc/eslint-plugin-lwc": "^2.2.0",
     "@prettier/plugin-xml": "^2.0.1",
-    "@salesforce/eslint-config-lwc": "^3.2.3",
+    "@salesforce/eslint-config-lwc": "^3.7.2",
     "@salesforce/eslint-plugin-aura": "^2.0.0",
     "@salesforce/eslint-plugin-lightning": "^1.0.0",
-    "@salesforce/sfdx-lwc-jest": "^1.1.0",
+    "@salesforce/sfdx-lwc-jest": "^7.0.2",
     "eslint": "^8.11.0",
     "eslint-plugin-import": "^2.25.4",
     "eslint-plugin-jest": "^26.1.2",
     "husky": "^7.0.4",
     "lint-staged": "^12.3.7",
     "prettier": "^2.6.0",
-    "prettier-plugin-apex": "^1.10.0",
-    "jest": "^26.6.3",
-    "jest-environment-jsdom": "^26.6.2"
+    "prettier-plugin-apex": "^1.10.0"
   },
   "lint-staged": {
     "**/*.{cls,cmp,component,css,html,js,json,md,page,trigger,xml,yaml,yml}": [

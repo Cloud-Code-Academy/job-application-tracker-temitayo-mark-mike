@@ -97,9 +97,7 @@ foreach ($permSet in $permissionSets) {
 # Check Lightning Web Components
 Write-Host "`nValidating Lightning Web Components..." -ForegroundColor Cyan
 $lwcComponents = @(
-    "interviewFeedbackCollector",
-    "performanceDashboard", 
-    "mobileFeedbackCapture"
+    "interviewFeedbackCollector"
 )
 
 foreach ($component in $lwcComponents) {

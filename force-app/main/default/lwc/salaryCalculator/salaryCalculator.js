@@ -1,7 +1,6 @@
 import { LightningElement, api, wire } from 'lwc';
 import { getRecord, updateRecord } from 'lightning/uiRecordApi';
 import { ShowToastEvent } from 'lightning/platformShowToastEvent';
-import { refreshApex } from '@salesforce/apex';
 import calculateSalaryBreakdown from '@salesforce/apex/SalaryCalculationService.calculateSalaryBreakdown';
 import getActiveTaxConfiguration from '@salesforce/apex/TaxConfigurationService.getActiveTaxConfiguration';
 
@@ -125,6 +124,10 @@ export default class SalaryCalculator extends LightningElement {
 
     get formattedYearlyTakeHome() {
         return this.formatCurrency(this.takeHomeYearly);
+    }
+
+    get formattedSixMonthTakeHome() {
+        return this.formatCurrency(this.takeHomeYearly / 2);
     }
 
     get formattedMonthlyTakeHome() {

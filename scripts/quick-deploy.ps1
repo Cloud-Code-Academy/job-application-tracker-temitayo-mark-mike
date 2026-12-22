@@ -88,8 +88,6 @@ sf project deploy start `
     --source-dir force-app/main/default/lwc/integrationDeploymentDashboard `
     --source-dir force-app/main/default/lwc/performanceOptimizationDashboard `
     --source-dir force-app/main/default/lwc/interviewFeedbackCollector `
-    --source-dir force-app/main/default/lwc/mobileFeedbackCapture `
-    --source-dir force-app/main/default/lwc/performanceDashboard `
     --target-org $TargetOrg --wait 10
 if ($LASTEXITCODE -ne 0) { Write-Host "LWC deployment failed." -ForegroundColor Red; exit 1 }
 Write-Host "  Done.`n" -ForegroundColor Green

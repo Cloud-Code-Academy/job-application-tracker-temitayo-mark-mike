@@ -571,36 +571,6 @@
     }
 }
 
-/* Dark mode support */
-@media (prefers-color-scheme: dark) {
-    .performance-dashboard-card {
-        background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
-    }
-    
-    .performance-card,
-    .query-analysis-container,
-    .data-volume-container,
-    .resource-container,
-    .tools-container,
-    .monitor-container,
-    .recommendation-item {
-        background: #1e293b;
-        border-color: #334155;
-        color: #e2e8f0;
-    }
-    
-    .performance-value,
-    .metric-value,
-    .volume-value {
-        color: #e2e8f0;
-    }
-    
-    .query-metric,
-    .volume-metric,
-    .resource-item {
-        background: linear-gradient(135deg, #334155 0%, #475569 100%);
-    }
-}
 
 /* Print styles */
 @media print {

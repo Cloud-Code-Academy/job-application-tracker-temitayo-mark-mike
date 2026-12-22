@@ -248,7 +248,7 @@ public with sharing class AutomatedReportService implements Schedulable {
             body += '<div style="background: white; padding: 20px; border-radius: 8px; margin-bottom: 20px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">';
             body += '<h2 style="color: #495057; margin-top: 0;">🏆 Industry Benchmark Comparison</h2>';
             
-            for (InterviewAnalyticsService.BenchmarkComparison.TypeComparison comp : report.benchmarkComparison.comparisons) {
+            for (InterviewAnalyticsService.TypeComparison comp : report.benchmarkComparison.comparisons) {
                 String performanceColor = comp.performanceLevel == 'Excellent' ? '#28a745' :
                                         comp.performanceLevel == 'Above Average' ? '#17a2b8' :
                                         comp.performanceLevel == 'Average' ? '#ffc107' : '#dc3545';

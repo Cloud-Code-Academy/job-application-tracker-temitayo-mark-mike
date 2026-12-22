@@ -36,6 +36,9 @@ public with sharing class JobApplicationTriggerHandler {
             Job_Application__c oldRecord = oldMap.get(newRecord.Id);
             if (newRecord.Salary__c != oldRecord.Salary__c) {
                 recordsWithSalaryChange.add(newRecord);
+                if (newRecord.Salary__c == null) {
+                    clearTakeHomePay(newRecord);
+                }
             }
 
             // Check if primary contact assignment is needed
@@ -54,6 +57,18 @@ public with sharing class JobApplicationTriggerHandler {
         }
     }
     
+    /**
+     * @description Removes estimates that no longer have a salary behind them
+     * @param jobApp Job Application whose salary was cleared
+     */
+    private void clearTakeHomePay(Job_Application__c jobApp) {
+        jobApp.Federal_Tax__c = null;
+        jobApp.Social_Security_Tax__c = null;
+        jobApp.Medicare_Tax__c = null;
+        jobApp.Take_Home_Pay_Yearly__c = null;
+        jobApp.Take_Home_Pay_Monthly__c = null;
+    }
+
     /**
      * @description Handles after insert logic
      * @param newRecords List of new Job Application records

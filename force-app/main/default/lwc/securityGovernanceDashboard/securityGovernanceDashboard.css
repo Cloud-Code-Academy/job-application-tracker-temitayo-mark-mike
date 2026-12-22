@@ -444,36 +444,6 @@
     }
 }
 
-/* Dark mode support */
-@media (prefers-color-scheme: dark) {
-    .security-dashboard-card {
-        background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
-    }
-    
-    .security-card,
-    .profile-container,
-    .compliance-container,
-    .access-analysis-container,
-    .audit-summary-container,
-    .recommendation-item {
-        background: #1e293b;
-        border-color: #334155;
-        color: #e2e8f0;
-    }
-    
-    .security-value,
-    .metric-value,
-    .audit-value {
-        color: #e2e8f0;
-    }
-    
-    .profile-item,
-    .compliance-item,
-    .access-metric,
-    .audit-metric {
-        background: linear-gradient(135deg, #334155 0%, #475569 100%);
-    }
-}
 
 /* Print styles */
 @media print {

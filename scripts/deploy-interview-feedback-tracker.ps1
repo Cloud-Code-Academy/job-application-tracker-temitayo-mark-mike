@@ -69,18 +69,13 @@ $deploymentPhases = @(
             "classes/InterviewFeedbackServiceTest",
             "classes/FeedbackAnalyticsServiceTest",
             "classes/FeedbackSharingServiceTest",
-            "classes/FeedbackSecurityServiceTest",
-            "classes/FeedbackQueryOptimizationServiceTest",
-            "classes/InterviewFeedbackComprehensiveTest",
-            "classes/InterviewFeedbackErrorHandlingTest"
+            "classes/FeedbackSecurityServiceTest"
         )
     },
     @{
         Name = "Phase 5: Lightning Web Components"
         Components = @(
-            "lwc/interviewFeedbackCollector",
-            "lwc/performanceDashboard",
-            "lwc/mobileFeedbackCapture"
+            "lwc/interviewFeedbackCollector"
         )
     }
 )

@@ -105,7 +105,7 @@ public inherited sharing class ApplicationAnalyticsServiceTest {
         // Verify pipeline data
         List<Object> pipeline = (List<Object>)analytics.get('pipeline');
         System.assertNotEquals(null, pipeline, 'Pipeline should not be null');
-        System.assertEquals(5, pipeline.size(), 'Pipeline should have 5 stages');
+        System.assertEquals(7, pipeline.size(), 'Pipeline should have a stage for every status');
         
         // Verify salary analytics
         System.assert(analytics.containsKey('averageSalary'), 'Should contain average salary');
@@ -275,9 +275,11 @@ public inherited sharing class ApplicationAnalyticsServiceTest {
         List<Object> pipeline = (List<Object>)analytics.get('pipeline');
         
         // Verify pipeline structure
-        System.assertEquals(5, pipeline.size(), 'Pipeline should have 5 stages');
+        System.assertEquals(7, pipeline.size(), 'Pipeline should have a stage for every status');
         
-        List<String> expectedStages = new List<String>{'Applied', 'Interviewing', 'Negotiating', 'Accepted', 'Closed'};
+        List<String> expectedStages = new List<String>{
+            'Saved', 'Applying', 'Applied', 'Interviewing', 'Negotiating', 'Accepted', 'Closed'
+        };
         
         for (Integer i = 0; i < pipeline.size(); i++) {
             Map<String, Object> stage = (Map<String, Object>)pipeline[i];
@@ -316,5 +318,40 @@ public inherited sharing class ApplicationAnalyticsServiceTest {
             System.assert(firstActivity.containsKey('status'), 'Activity should have status');
             System.assert(firstActivity.containsKey('lastModified'), 'Activity should have lastModified');
         }
+    }
+    
+    /**
+     * @description Test record page statistics for all time and for a limited period
+     */
+    @isTest
+    static void testGetJobApplicationStats() {
+        insert new Job_Application__c(
+            Company_Name__c = 'Success Company', Position_Title__c = 'Architect', Status__c = 'Saved'
+        );
+        
+        Test.startTest();
+        Map<String, Object> allTime = ApplicationAnalyticsService.getJobApplicationStats('all');
+        Map<String, Object> lastWeek = ApplicationAnalyticsService.getJobApplicationStats('7');
+        Test.stopTest();
+        
+        Map<String, Integer> statusCounts = (Map<String, Integer>)allTime.get('statusBreakdown');
+        List<Map<String, Object>> topCompanies = (List<Map<String, Object>>)allTime.get('topCompanies');
+        System.assertEquals(13, allTime.get('totalApplications'), 'All applications should be counted');
+        System.assertEquals(5, statusCounts.get('Applied'), 'Applications should be counted by status');
+        System.assertEquals(5, topCompanies.size(), 'Only the top five companies should be returned');
+        System.assertEquals('Success Company', topCompanies[0].get('name'), 'The most frequent company should be first');
+        // 5 Applied (0-4 days), 3 Interviewing (5-7 days), 1 Saved (created today)
+        System.assertEquals(9, lastWeek.get('totalApplications'), 'Only the last seven days should be counted');
+    }
+    
+    /**
+     * @description Test that the requested number of recent applications is respected
+     */
+    @isTest
+    static void testGetRecentApplications() {
+        Test.startTest();
+        System.assertEquals(3, ApplicationAnalyticsService.getRecentApplications(3).size(), 'The limit should apply');
+        System.assertEquals(5, ApplicationAnalyticsService.getRecentApplications(null).size(), 'The default limit is five');
+        Test.stopTest();
     }
 }

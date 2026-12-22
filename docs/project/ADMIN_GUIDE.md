@@ -63,7 +63,6 @@ Before installing the Interview Feedback Tracker, ensure:
 ### Lightning Page Configuration
 
 **Home Page:**
-- Add Performance Dashboard component
 - Include Recent Applications and Feedback lists
 - Add Quick Actions for new entries
 
@@ -100,9 +99,7 @@ Before installing the Interview Feedback Tracker, ensure:
 **Purpose**: Standard user access for feedback collection and analysis
 **Includes**:
 - Create and edit own Interview Feedback records
-- View performance dashboard and analytics
 - Share feedback with mentors (limited)
-- Access mobile feedback capture features
 - Basic reporting capabilities
 
 **Assign To**: Job seekers, individual contributors, junior recruiters
@@ -264,30 +261,10 @@ System.schedule(
 - **Audit Records**: Retain for 7 years for compliance
 - **Shared Links**: Expire after 30 days by default
 
-### Data Migration
-
-#### Migrating Existing Interview Data
-Use the provided migration utilities to convert legacy interview notes:
+### Data Quality Validation
+Check for incomplete feedback:
 
 ```apex
-// Run migration for all eligible records
-InterviewFeedbackDataMigration.startBatchMigration();
-
-// Monitor migration progress
-List<AsyncApexJob> jobs = [
-    SELECT Id, Status, NumberOfErrors, JobItemsProcessed, TotalJobItems
-    FROM AsyncApexJob 
-    WHERE ApexClass.Name = 'InterviewFeedbackMigrationBatch'
-    ORDER BY CreatedDate DESC
-    LIMIT 1
-];
-```
-
-#### Data Quality Validation
-After migration, run validation scripts:
-
-```apex
-// Validate migrated data quality
 Integer recordsWithoutRatings = [
     SELECT COUNT() 
     FROM Interview_Feedback__c 
@@ -442,39 +419,6 @@ Integer mobileUsage = [
 2. Update competency weight calculations in FeedbackAnalyticsService
 3. Modify dashboard components to display new competencies
 4. Update templates to include new competency areas
-
-### Dashboard Customization
-
-#### Chart Configuration
-Modify chart settings in performanceDashboard component:
-
-```javascript
-// Custom chart colors and styling
-const chartConfig = {
-    type: 'radar',
-    data: {
-        labels: competencyLabels,
-        datasets: [{
-            label: 'Your Performance',
-            data: competencyScores,
-            backgroundColor: 'rgba(54, 162, 235, 0.2)',
-            borderColor: 'rgba(54, 162, 235, 1)',
-            borderWidth: 2
-        }]
-    },
-    options: {
-        scales: {
-            r: {
-                beginAtZero: true,
-                max: 5,
-                ticks: {
-                    stepSize: 1
-                }
-            }
-        }
-    }
-};
-```
 
 ## Troubleshooting
 

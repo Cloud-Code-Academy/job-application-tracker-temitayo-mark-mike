@@ -98,6 +98,20 @@ public inherited sharing class SalaryMarketAnalysisBatchTest {
     }
     
     /**
+     * @description A run must not schedule further jobs, or they multiply every week
+     */
+    @isTest
+    static void testBatchDoesNotScheduleItself() {
+        Integer jobsBefore = [SELECT COUNT() FROM CronTrigger];
+
+        Test.startTest();
+        SalaryMarketAnalysisBatch.executeBatch();
+        Test.stopTest();
+
+        System.assertEquals(jobsBefore, [SELECT COUNT() FROM CronTrigger], 'The batch should leave scheduling to the scheduler');
+    }
+    
+    /**
      * @description Test batch with default size
      */
     @isTest

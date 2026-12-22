@@ -27,17 +27,12 @@
         <members>FeedbackAnalyticsServiceTest</members>
         <members>FeedbackSharingServiceTest</members>
         <members>FeedbackSecurityServiceTest</members>
-        <members>FeedbackQueryOptimizationServiceTest</members>
-        <members>InterviewFeedbackComprehensiveTest</members>
-        <members>InterviewFeedbackErrorHandlingTest</members>
         <name>ApexClass</name>
     </types>
     
     <!-- Lightning Web Components -->
     <types>
         <members>interviewFeedbackCollector</members>
-        <members>performanceDashboard</members>
-        <members>mobileFeedbackCapture</members>
         <name>LightningComponentBundle</name>
     </types>
     

@@ -28,7 +28,7 @@
         </div>
 
         <div class="dashboard-body">
-            
+            <template if:true={hasData}>
             <!-- Summary Statistics -->
             <div class="slds-grid slds-wrap slds-gutters slds-m-bottom_large">
                 <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-4">
@@ -43,7 +43,7 @@
                 <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-4">
                     <div class="metric-card active-applications">
                         <div class="metric-icon">
-                            <lightning-icon icon-name="utility:activity" size="small" variant="inverse"></lightning-icon>
+                            <lightning-icon icon-name="utility:trending" size="small" variant="inverse"></lightning-icon>
                         </div>
                         <div class="metric-value">{activeApplications}</div>
                         <div class="metric-label">Active Applications</div>
@@ -99,7 +99,7 @@
                             <template for:each={recentActivity} for:item="activity">
                                 <div key={activity.id} class="activity-item">
                                     <div class="activity-icon" style={activity.iconStyle}>
-                                        {activity.icon}
+                                        <lightning-icon icon-name={activity.icon} size="x-small" alternative-text={activity.status}></lightning-icon>
                                     </div>
                                     <div class="activity-content">
                                         <div class="activity-title">{activity.title}</div>
@@ -121,15 +121,18 @@
                         <div key={stage.name} class="pipeline-stage">
                             <div class="stage-header">
                                 <div class="stage-name">{stage.name}</div>
-                                <div class="stage-count">{stage.count}</div>
+                                <div class="stage-count" style={stage.countStyle}>{stage.count}</div>
                             </div>
                             <div class="stage-applications">
                                 <template for:each={stage.applications} for:item="app">
-                                    <div key={app.id} class="pipeline-application" onclick={handleApplicationClick} data-id={app.id}>
-                                        <div class="app-company">{app.company}</div>
-                                        <div class="app-position">{app.position}</div>
-                                        <div class="app-date">{app.dateFormatted}</div>
-                                    </div>
+                                    <button key={app.id} type="button" class="pipeline-application" onclick={handleApplicationClick} data-id={app.id}>
+                                        <span class="app-company">{app.company}</span>
+                                        <span class="app-position">{app.position}</span>
+                                        <span class="app-date">{app.dateFormatted}</span>
+                                    </button>
+                                </template>
+                                <template if:true={stage.isEmpty}>
+                                    <p class="stage-empty">None yet</p>
                                 </template>
                             </div>
                         </div>
@@ -151,7 +154,7 @@
                         <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-3">
                             <div class="salary-metric">
                                 <div class="salary-value">{highestSalary}</div>
-                                <div class="salary-label">Highest Offer</div>
+                                <div class="salary-label">Highest Salary</div>
                             </div>
                         </div>
                         <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-3">
@@ -173,6 +176,8 @@
                     onclick={handleExportData}>
                 </lightning-button>
             </div>
+
+            </template>
 
             <!-- Loading Indicator -->
             <div if:true={isLoading} class="slds-text-align_center slds-m-top_medium">

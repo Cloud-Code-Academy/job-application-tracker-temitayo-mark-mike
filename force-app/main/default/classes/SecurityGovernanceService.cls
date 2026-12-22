@@ -87,9 +87,7 @@ public with sharing class SecurityGovernanceService {
                 'userName' => UserInfo.getName(),
                 'operation' => operation,
                 'recordId' => recordId,
-                'details' => details,
-                'ipAddress' => getClientIP(),
-                'sessionId' => UserInfo.getSessionId()
+                'details' => details
             };
             
             // Store in custom object or external system
@@ -366,11 +364,6 @@ public with sharing class SecurityGovernanceService {
             if (!(Boolean)result.get('hasAccess')) count++;
         }
         return count;
-    }
-    
-    private static String getClientIP() {
-        // In real implementation, extract from request headers
-        return '192.168.1.100';
     }
     
     private static void storeAuditEntry(Map<String, Object> auditEntry) {

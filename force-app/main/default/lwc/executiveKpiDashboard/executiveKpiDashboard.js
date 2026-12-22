@@ -3,8 +3,6 @@ import { ShowToastEvent } from 'lightning/platformShowToastEvent';
 import { NavigationMixin } from 'lightning/navigation';
 import { refreshApex } from '@salesforce/apex';
 import getExecutiveKPIs from '@salesforce/apex/ExecutiveReportingService.getExecutiveKPIs';
-import getMonthlyPerformanceReport from '@salesforce/apex/ExecutiveReportingService.getMonthlyPerformanceReport';
-import getQuarterlyBusinessReview from '@salesforce/apex/ExecutiveReportingService.getQuarterlyBusinessReview';
 
 export default class ExecutiveKpiDashboard extends NavigationMixin(LightningElement) {
     
@@ -12,19 +10,9 @@ export default class ExecutiveKpiDashboard extends NavigationMixin(LightningElem
     isLoading = false;
     errorMessage = '';
     kpiData = {};
-    selectedTimePeriod = 'current';
     
     // Wired data
     wiredKPIResult;
-    
-    // Time period options
-    timePeriodOptions = [
-        { label: 'Current Period', value: 'current' },
-        { label: 'Last 30 Days', value: 'last30' },
-        { label: 'Last Quarter', value: 'lastQuarter' },
-        { label: 'Year to Date', value: 'ytd' },
-        { label: 'Custom Range', value: 'custom' }
-    ];
     
     // Wire to get KPI data
     @wire(getExecutiveKPIs)
@@ -33,7 +21,6 @@ export default class ExecutiveKpiDashboard extends NavigationMixin(LightningElem
         if (result.data) {
             this.kpiData = result.data;
             this.errorMessage = '';
-            this.processKPIData();
         } else if (result.error) {
             this.errorMessage = 'Failed to load KPI data';
             console.error('KPI error:', result.error);
@@ -71,11 +58,6 @@ export default class ExecutiveKpiDashboard extends NavigationMixin(LightningElem
     get overallSuccessRate() {
         const rate = this.kpiData.overallSuccessRate || 0;
         return rate.toFixed(1);
-    }
-    
-    get averageResponseTime() {
-        const time = this.kpiData.averageResponseTime || 0;
-        return time.toFixed(1);
     }
     
     get formattedAppsPerWeek() {
@@ -178,51 +160,14 @@ export default class ExecutiveKpiDashboard extends NavigationMixin(LightningElem
     }
     
     get showEmptyState() {
-        return this.thisWeekApplications === 0 && !this.isLoading && !this.errorMessage;
+        return !!this.wiredKPIResult?.data && this.marketDiversification === 0 && !this.isLoading && !this.errorMessage;
     }
     
     // Event handlers
-    handleTimePeriodChange(event) {
-        this.selectedTimePeriod = event.detail.value;
-        this.loadKPIData();
-    }
-    
-    async handleGenerateReport() {
-        this.isLoading = true;
-        
-        try {
-            let reportData;
-            const currentDate = new Date();
-            
-            switch (this.selectedTimePeriod) {
-                case 'lastQuarter':
-                    const quarter = Math.floor((currentDate.getMonth()) / 3) + 1;
-                    reportData = await getQuarterlyBusinessReview({ 
-                        year: currentDate.getFullYear(), 
-                        quarter: quarter 
-                    });
-                    this.generateQuarterlyReport(reportData);
-                    break;
-                    
-                case 'last30':
-                    reportData = await getMonthlyPerformanceReport({ 
-                        year: currentDate.getFullYear(), 
-                        month: currentDate.getMonth() + 1 
-                    });
-                    this.generateMonthlyReport(reportData);
-                    break;
-                    
-                default:
-                    await refreshApex(this.wiredKPIResult);
-                    this.showToast('Success', 'Dashboard refreshed successfully', 'success');
-            }
-            
-        } catch (error) {
-            this.errorMessage = 'Failed to generate report';
-            this.showToast('Error', 'Failed to generate report', 'error');
-            console.error('Report generation error:', error);
-        } finally {
-            this.isLoading = false;
+    async handleRefresh() {
+        await this.loadKPIData();
+        if (!this.errorMessage) {
+            this.showToast('Success', 'Dashboard refreshed successfully', 'success');
         }
     }
     
@@ -252,13 +197,9 @@ export default class ExecutiveKpiDashboard extends NavigationMixin(LightningElem
     }
     
     // Utility methods
-    processKPIData() {
-        // Additional processing of KPI data if needed
-    }
-    
     calculateFunnelPercentage(current, total) {
         if (total === 0) return 0;
-        return Math.round((current / total) * 100);
+        return Math.min(100, Math.round((current / total) * 100));
     }
     
     processInsightData(insights) {
@@ -286,16 +227,6 @@ export default class ExecutiveKpiDashboard extends NavigationMixin(LightningElem
         }
     }
     
-    generateQuarterlyReport(data) {
-        // Process quarterly report data
-        this.showToast('Success', 'Quarterly report generated', 'success');
-    }
-    
-    generateMonthlyReport(data) {
-        // Process monthly report data
-        this.showToast('Success', 'Monthly report generated', 'success');
-    }
-    
     generateExportData() {
         return {
             kpis: [
@@ -303,7 +234,6 @@ export default class ExecutiveKpiDashboard extends NavigationMixin(LightningElem
                 { metric: 'Week over Week Growth', value: this.weekOverWeekGrowth + '%' },
                 { metric: 'Interview Conversion Rate', value: this.applicationToInterview + '%' },
                 { metric: 'Overall Success Rate', value: this.overallSuccessRate + '%' },
-                { metric: 'Average Response Time', value: this.averageResponseTime + ' days' },
                 { metric: 'Weekly Velocity', value: this.formattedAppsPerWeek }
             ],
             funnel: [
@@ -355,11 +285,5 @@ export default class ExecutiveKpiDashboard extends NavigationMixin(LightningElem
             message,
             variant
         }));
-    }
-    
-    // Lifecycle hooks
-    connectedCallback() {
-        // Component initialization
-        this.loadKPIData();
     }
 }

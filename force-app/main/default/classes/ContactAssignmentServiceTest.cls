@@ -75,6 +75,27 @@ public inherited sharing class ContactAssignmentServiceTest {
     }
     
     /**
+     * @description The trigger should assign a contact when the record is created, before it has an Id
+     */
+    @IsTest
+    static void testContactAssignedByInsertTrigger() {
+        Job_Application__c jobApp = TestDataFactory.createJobApplication(
+            'tech solutions inc', 'Trigger Developer', 'Applied', 120000, false
+        );
+        jobApp.Primary_Contact__c = null;
+
+        Test.startTest();
+        insert jobApp;
+        Test.stopTest();
+
+        Job_Application__c saved = [
+            SELECT Primary_Contact__r.FirstName FROM Job_Application__c WHERE Id = :jobApp.Id
+        ];
+        System.assertEquals('Alice', saved.Primary_Contact__r.FirstName,
+                           'The first contact should be assigned on insert, ignoring case in the company name');
+    }
+    
+    /**
      * @description Test contact assignment when no matching company exists
      * Tests edge case where no Account matches the company name
      */

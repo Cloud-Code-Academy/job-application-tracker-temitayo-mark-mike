@@ -31,22 +31,24 @@ public inherited sharing class JobApplicationCleanupBatchTest {
             Company_Name__c = 'Old Company',
             Position_Title__c = 'Old Position',
             Status__c = 'Applied',
-            Application_Date__c = Date.today().addDays(-400)
+            Application_Date__c = Date.today().addDays(-200)
         ));
         
         jobApps.add(new Job_Application__c(
             Company_Name__c = 'Another Old Company',
             Position_Title__c = 'Another Old Position',
             Status__c = 'Applied',
-            Application_Date__c = Date.today().addDays(-500)
+            Application_Date__c = Date.today().addDays(-300)
         ));
         
         // Create stale records for update testing
         jobApps.add(new Job_Application__c(
             Company_Name__c = 'Stale Company',
             Position_Title__c = 'Stale Position',
-            Status__c = '',
-            Application_Date__c = Date.today().addDays(-30)
+            Status__c = 'Applied',
+            Application_Date__c = Date.today().addDays(-60),
+            Follow_Up_Date__c = Date.today().addDays(-30),
+            Notes__c = 'Spoke with recruiter'
         ));
         
         // Create normal records
@@ -90,56 +92,88 @@ public inherited sharing class JobApplicationCleanupBatchTest {
     }
     
     @IsTest
-    static void testArchiveOldBatch() {
-        // Execute archive batch for records older than 365 days
-        JobApplicationCleanupBatch batch = new JobApplicationCleanupBatch(
-            JobApplicationCleanupBatch.CleanupType.ARCHIVE_OLD, 
-            365, 
-            false
-        );
-        
+    static void testDuplicatesInDifferentChunks() {
         Test.startTest();
-        Database.executeBatch(batch, 200);
+        // Run execute() by hand with one record per chunk; tests allow only one real batch chunk
+        JobApplicationCleanupBatch batch = new JobApplicationCleanupBatch(
+            JobApplicationCleanupBatch.CleanupType.REMOVE_DUPLICATES, 365, false
+        );
+        for (Job_Application__c jobApp : getDuplicateCorpRecords()) {
+            batch.execute(null, new List<Job_Application__c>{ jobApp });
+        }
         Test.stopTest();
         
-        // Verify old records were archived
-        List<Job_Application__c> archivedRecords = [
-            SELECT Id, Status__c, Notes__c 
-            FROM Job_Application__c 
-            WHERE Status__c = 'Archived'
+        System.assertEquals(1, getDuplicateCorpRecords().size(), 'Duplicates should be found across chunks');
+    }
+    
+    @IsTest
+    static void testKeepsSameJobAtAnotherStage() {
+        Job_Application__c moved = getDuplicateCorpRecords()[1];
+        moved.Status__c = 'Interviewing';
+        update moved;
+        
+        Test.startTest();
+        Database.executeBatch(new JobApplicationCleanupBatch(
+            JobApplicationCleanupBatch.CleanupType.REMOVE_DUPLICATES, 365, false
+        ), 200);
+        Test.stopTest();
+        
+        System.assertEquals(2, getDuplicateCorpRecords().size(), 'An application that progressed is not a duplicate');
+    }
+    
+    @IsTest
+    static void testKeepsAnotherUsersApplication() {
+        User otherUser = InterviewFeedbackTestDataFactory.createTestUsers(1)[0];
+        otherUser.Username = 'cleanup.' + UserInfo.getOrganizationId() + '@test.com.test';
+        // Users cannot be saved in the same context as other records
+        System.runAs(new User(Id = UserInfo.getUserId())) {
+            insert otherUser;
+        }
+        Job_Application__c othersApplication = getDuplicateCorpRecords()[1];
+        othersApplication.OwnerId = otherUser.Id;
+        update othersApplication;
+        
+        Test.startTest();
+        Database.executeBatch(new JobApplicationCleanupBatch(
+            JobApplicationCleanupBatch.CleanupType.REMOVE_DUPLICATES, 365, false
+        ), 200);
+        Test.stopTest();
+        
+        System.assertEquals(2, getDuplicateCorpRecords().size(), 'Two people may apply for the same job');
+    }
+    
+    @IsTest
+    static void testArchiveOldBatch() {
+        Test.startTest();
+        Database.executeBatch(new JobApplicationCleanupBatch(
+            JobApplicationCleanupBatch.CleanupType.ARCHIVE_OLD, 180, false
+        ), 200);
+        Test.stopTest();
+        
+        List<Job_Application__c> closed = [
+            SELECT Company_Name__c, Notes__c FROM Job_Application__c WHERE Status__c = 'Closed'
         ];
-        
-        System.assert(archivedRecords.size() > 0, 'Some records should have been archived');
-        
-        // Verify archive notes were added
-        for (Job_Application__c record : archivedRecords) {
-            System.assert(record.Notes__c.contains('ARCHIVED'), 'Archive note should be added');
+        System.assertEquals(2, closed.size(), 'Only applications older than 180 days should be closed');
+        for (Job_Application__c record : closed) {
+            System.assert(record.Notes__c.contains('ARCHIVED'), 'The notes should say why it was closed');
         }
     }
     
     @IsTest
     static void testUpdateStaleBatch() {
-        // Execute stale record update batch
-        JobApplicationCleanupBatch batch = new JobApplicationCleanupBatch(
-            JobApplicationCleanupBatch.CleanupType.UPDATE_STALE, 
-            365, 
-            false
-        );
-        
         Test.startTest();
-        Database.executeBatch(batch, 200);
+        Database.executeBatch(new JobApplicationCleanupBatch(
+            JobApplicationCleanupBatch.CleanupType.UPDATE_STALE, 365, false
+        ), 200);
         Test.stopTest();
         
-        // Verify stale records were updated
-        List<Job_Application__c> updatedRecords = [
-            SELECT Id, Status__c, Notes__c 
-            FROM Job_Application__c 
-            WHERE Company_Name__c = 'Stale Company'
+        List<Job_Application__c> closed = [
+            SELECT Company_Name__c, Notes__c FROM Job_Application__c WHERE Status__c = 'Closed'
         ];
-        
-        System.assertEquals(1, updatedRecords.size(), 'Stale record should exist');
-        System.assertEquals('Applied', updatedRecords[0].Status__c, 'Status should be updated');
-        System.assert(updatedRecords[0].Notes__c.contains('MAINTENANCE'), 'Maintenance note should be added');
+        System.assertEquals(1, closed.size(), 'Only the application 30 days past follow-up should be closed');
+        System.assertEquals('Stale Company', closed[0].Company_Name__c, 'The stale application should be closed');
+        System.assert(closed[0].Notes__c.contains('automated process'), 'The notes should say why it was closed');
+        System.assert(closed[0].Notes__c.contains('Spoke with recruiter'), 'Existing notes should be kept');
     }
     
     @IsTest
@@ -168,7 +202,7 @@ public inherited sharing class JobApplicationCleanupBatchTest {
             SELECT Id, Status__c FROM Job_Application__c 
             WHERE Company_Name__c = 'Stale Company'
         ];
-        System.assertEquals('Applied', staleRecords[0].Status__c, 'Stale records should be updated in full cleanup');
+        System.assertEquals('Closed', staleRecords[0].Status__c, 'Stale records should be closed in full cleanup');
     }
     
     @IsTest
@@ -221,38 +255,11 @@ public inherited sharing class JobApplicationCleanupBatchTest {
         );
         
         Test.startTest();
-        Database.executeBatch(batch, 2); // Small batch size to ensure multiple batches
+        Database.executeBatch(batch, 200); // Tests allow only one chunk
         Test.stopTest();
         
         // Verify batch completed successfully with stateful tracking
         System.assert(true, 'Stateful batch should complete successfully');
-    }
-    
-    @IsTest
-    static void testDateComparator() {
-        // Test the custom date comparator
-        JobApplicationCleanupBatch batch = new JobApplicationCleanupBatch();
-        JobApplicationCleanupBatch.JobApplicationDateComparator comparator = 
-            new JobApplicationCleanupBatch.JobApplicationDateComparator();
-        
-        // Create test records with different dates
-        Job_Application__c older = new Job_Application__c();
-        older.CreatedDate = DateTime.now().addDays(-10);
-        
-        Job_Application__c newer = new Job_Application__c();
-        newer.CreatedDate = DateTime.now().addDays(-5);
-        
-        Job_Application__c same = new Job_Application__c();
-        same.CreatedDate = older.CreatedDate;
-        
-        Test.startTest();
-        
-        // Test comparisons
-        System.assertEquals(-1, comparator.compare(older, newer), 'Older should come before newer');
-        System.assertEquals(1, comparator.compare(newer, older), 'Newer should come after older');
-        System.assertEquals(0, comparator.compare(older, same), 'Same dates should be equal');
-        
-        Test.stopTest();
     }
     
     @IsTest
@@ -306,5 +313,14 @@ public inherited sharing class JobApplicationCleanupBatchTest {
         
         // Verify batch completes successfully even with no records to process
         System.assert(true, 'Batch should handle empty results gracefully');
+    }
+    
+    private static List<Job_Application__c> getDuplicateCorpRecords() {
+        return [
+            SELECT Id, OwnerId, Company_Name__c, Position_Title__c, Status__c, Follow_Up_Date__c, Notes__c
+            FROM Job_Application__c
+            WHERE Company_Name__c = 'Duplicate Corp'
+            ORDER BY CreatedDate ASC, Id ASC
+        ];
     }
 }

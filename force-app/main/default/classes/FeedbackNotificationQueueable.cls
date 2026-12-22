@@ -114,7 +114,7 @@ public inherited sharing class FeedbackNotificationQueueable implements Queueabl
                '<ul>' +
                '<li><strong>Average Rating:</strong> ' + jobApp.Average_Interview_Rating__c + '/5.0</li>' +
                '<li><strong>Success Score:</strong> ' + (jobApp.Interview_Success_Score__c != null ? jobApp.Interview_Success_Score__c + '/100' : 'N/A') + '</li>' +
-               '<li><strong>Total Interviews:</strong> ' + (jobApp.Total_Interview_Count__c != null ? jobApp.Total_Interview_Count__c : '0') + '</li>' +
+               '<li><strong>Total Interviews:</strong> ' + (jobApp.Total_Interview_Count__c != null ? String.valueOf(jobApp.Total_Interview_Count__c) : '0') + '</li>' +
                '</ul>' +
                '<h3>Recommended Next Steps:</h3>' +
                '<div style="background-color: #f0f9ff; padding: 15px; border-left: 4px solid #0ea5e9;">' +
@@ -137,7 +137,7 @@ public inherited sharing class FeedbackNotificationQueueable implements Queueabl
                '<h3>Performance Summary:</h3>' +
                '<ul>' +
                '<li><strong>Average Rating:</strong> ' + jobApp.Average_Interview_Rating__c + '/5.0</li>' +
-               '<li><strong>Total Interviews:</strong> ' + (jobApp.Total_Interview_Count__c != null ? jobApp.Total_Interview_Count__c : '0') + '</li>' +
+               '<li><strong>Total Interviews:</strong> ' + (jobApp.Total_Interview_Count__c != null ? String.valueOf(jobApp.Total_Interview_Count__c) : '0') + '</li>' +
                '</ul>' +
                '<h3>Feedback Summary:</h3>' +
                '<div style="background-color: #fef3c7; padding: 15px; border-left: 4px solid #f59e0b;">' +
@@ -165,7 +165,7 @@ public inherited sharing class FeedbackNotificationQueueable implements Queueabl
                '<ul>' +
                '<li><strong>Success Score:</strong> ' + jobApp.Interview_Success_Score__c + '/100</li>' +
                '<li><strong>Average Rating:</strong> ' + (jobApp.Average_Interview_Rating__c != null ? jobApp.Average_Interview_Rating__c + '/5.0' : 'N/A') + '</li>' +
-               '<li><strong>Total Interviews:</strong> ' + (jobApp.Total_Interview_Count__c != null ? jobApp.Total_Interview_Count__c : '0') + '</li>' +
+               '<li><strong>Total Interviews:</strong> ' + (jobApp.Total_Interview_Count__c != null ? String.valueOf(jobApp.Total_Interview_Count__c) : '0') + '</li>' +
                '</ul>' +
                '<p>This high score indicates strong interview performance and positive feedback trends. ' +
                'You\'re well-positioned for success with this opportunity!</p>' +

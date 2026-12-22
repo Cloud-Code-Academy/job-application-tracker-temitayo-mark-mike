@@ -46,8 +46,6 @@ Trigger → TriggerHandler → Service classes → LWC (via @AuraEnabled/@wire)
 | `calendarIntegration` | Interview scheduling with conflict detection |
 | `applicationAnalyticsDashboard` | Application pipeline analytics with Kanban board |
 | `interviewFeedbackCollector` | Feedback entry form with competency ratings |
-| `mobileFeedbackCapture` | Mobile-optimized feedback capture |
-| `performanceDashboard` | Chart.js analytics dashboard |
 | `errorPanel` | Reusable error display with retry capability |
 | `securityGovernanceDashboard` | Compliance monitoring dashboard |
 | `executiveKpiDashboard` | Executive KPI summary |
@@ -82,12 +80,10 @@ sf org open --target-org myCapstoneOrg
 
 ## Known Pre-Existing Issues
 
-These exist in the codebase but are NOT regressions from recent work:
+Checked offline with apex-ls and Jest, not against an org:
 
-- `Job_Application_Workflow.flow-meta.xml` — duplicate `actionCalls` element (XML parse error)
-- `Job_Application_Manager.permissionset-meta.xml` — references required field incorrectly
-- `jobApplicationDashboard.html` — inline ternary syntax not supported by LWC compiler on server
-- Several Apex classes have compilation errors: `AutomatedReportService`, `CompanyDataServiceTest`, `JobApplicationCleanupBatch`, `JobApplicationEnrichmentQueue`
+- `interviewFeedbackCollector` Jest tests read private properties, so they all fail
+- `securityGovernanceDashboard`, `performanceOptimizationDashboard` and `integrationDeploymentDashboard` show some sample figures, labelled "Demo data" on the page
 
 ## Documentation
 

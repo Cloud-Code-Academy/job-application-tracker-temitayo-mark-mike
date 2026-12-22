@@ -1,10 +1,10 @@
 import { LightningElement, api, wire } from 'lwc';
-import { getRecord } from 'lightning/uiRecordApi';
+import { getRecord, createRecord } from 'lightning/uiRecordApi';
 import { ShowToastEvent } from 'lightning/platformShowToastEvent';
-import { createRecord } from 'lightning/uiRecordApi';
 import { refreshApex } from '@salesforce/apex';
 import getUpcomingInterviews from '@salesforce/apex/InterviewCalendarService.getUpcomingInterviews';
 import getPastInterviews from '@salesforce/apex/InterviewCalendarService.getPastInterviews';
+import getConflicts from '@salesforce/apex/InterviewCalendarService.getConflicts';
 
 // Job Application fields
 import COMPANY_NAME_FIELD from '@salesforce/schema/Job_Application__c.Company_Name__c';
@@ -88,11 +88,11 @@ export default class CalendarIntegration extends LightningElement {
     }
 
     get upcomingTabClass() {
-        return 'calendar-tab' + (this.activeCalendarTab === 'upcoming' ? ' active' : '');
+        return 'calendar-tab' + (this.showUpcomingTab ? ' active' : '');
     }
 
     get pastTabClass() {
-        return 'calendar-tab' + (this.activeCalendarTab === 'past' ? ' active' : '');
+        return 'calendar-tab' + (this.showPastTab ? ' active' : '');
     }
 
     get upcomingCount() {
@@ -206,8 +206,8 @@ export default class CalendarIntegration extends LightningElement {
         const suggestions = [];
         const now = new Date();
         
-        // Generate suggestions for next 5 business days
-        for (let i = 1; i <= 5; i++) {
+        // Generate suggestions for the next 4 business days
+        for (let i = 1; suggestions.length < 8; i++) {
             const date = new Date(now);
             date.setDate(date.getDate() + i);
             
@@ -231,19 +231,19 @@ export default class CalendarIntegration extends LightningElement {
             suggestions.push({
                 id: `morning-${i}`,
                 label: `${this.formatDateShort(date)} 10:00 AM`,
-                startDateTime: this.formatDateTimeLocal(morningStart),
-                endDateTime: this.formatDateTimeLocal(morningEnd)
+                startDateTime: this.toDateTimeValue(morningStart),
+                endDateTime: this.toDateTimeValue(morningEnd)
             });
             
             suggestions.push({
                 id: `afternoon-${i}`,
                 label: `${this.formatDateShort(date)} 2:00 PM`,
-                startDateTime: this.formatDateTimeLocal(afternoonStart),
-                endDateTime: this.formatDateTimeLocal(afternoonEnd)
+                startDateTime: this.toDateTimeValue(afternoonStart),
+                endDateTime: this.toDateTimeValue(afternoonEnd)
             });
         }
         
-        return suggestions.slice(0, 8); // Limit to 8 suggestions
+        return suggestions;
     }
 
     // Event handlers
@@ -277,26 +277,40 @@ export default class CalendarIntegration extends LightningElement {
     }
 
     handleTimeSuggestionClick(event) {
-        const startDateTime = event.target.dataset.start;
-        const endDateTime = event.target.dataset.end;
-        
-        this.startDateTime = startDateTime;
-        this.endDateTime = endDateTime;
+        // currentTarget is the button; target can be the icon inside it, which has no data
+        this.startDateTime = event.currentTarget.dataset.start;
+        this.endDateTime = event.currentTarget.dataset.end;
         this.clearValidationMessages();
     }
 
-    handleCheckAvailability() {
-        if (!this.validateBasicFields()) {
+    async handleCheckAvailability() {
+        if (!this.validateAllFields()) {
             return;
         }
-        
-        // Simulate availability check (in real implementation, this would query existing events)
+
         this.isProcessing = true;
-        
-        setTimeout(() => {
-            this.performAvailabilityCheck();
+        try {
+            const conflicts = await getConflicts({
+                startTime: this.startDateTime,
+                endTime: this.endDateTime
+            });
+            this.conflictCheckResults = conflicts.map(conflict => ({
+                id: conflict.id,
+                subject: conflict.subject,
+                startTime: this.formatTime(conflict.startTime),
+                endTime: this.formatTime(conflict.endTime)
+            }));
+            if (conflicts.length > 0) {
+                this.addValidationMessage('warning', 'You already have something booked at this time');
+            } else {
+                this.addValidationMessage('success', 'You are free at this time');
+            }
+        } catch (error) {
+            console.error('Error checking availability:', error);
+            this.addValidationMessage('error', 'Could not check your calendar. Please try again.');
+        } finally {
             this.isProcessing = false;
-        }, 1000);
+        }
     }
 
     handleClearForm() {
@@ -335,7 +349,7 @@ export default class CalendarIntegration extends LightningElement {
             };
 
             // Create the event
-            const result = await createRecord(eventRecord);
+            await createRecord(eventRecord);
             
             this.showSuccessMessage = true;
             this.showToast('Success', 'Interview scheduled successfully!', 'success');
@@ -370,7 +384,7 @@ export default class CalendarIntegration extends LightningElement {
         if (this.startDateTime) {
             const start = new Date(this.startDateTime);
             const end = new Date(start.getTime() + (60 * 60 * 1000)); // Add 1 hour
-            this.endDateTime = this.formatDateTimeLocal(end);
+            this.endDateTime = this.toDateTimeValue(end);
         }
     }
 
@@ -443,40 +457,26 @@ export default class CalendarIntegration extends LightningElement {
             isValid = false;
         }
 
-        // Validate business hours (8 AM - 6 PM)
-        const startHour = start.getHours();
-        const endHour = end.getHours();
-        if (startHour < 8 || startHour >= 18 || endHour > 18) {
-            this.addValidationMessage('warning', 'Interview is outside business hours (8 AM - 6 PM)');
+        // EventValidationHandler rejects these on save, so stop them here too
+        const endMinutes = end.getHours() * 60 + end.getMinutes();
+        if (start.getHours() < 8 || endMinutes > 18 * 60 || start.toDateString() !== end.toDateString()) {
+            this.addValidationMessage('error', 'Interviews must be between 8:00 AM and 6:00 PM on the same day');
+            isValid = false;
         }
 
-        // Validate weekends
+        const durationMinutes = (end - start) / 60000;
+        if (durationMinutes > 0 && durationMinutes < 15) {
+            this.addValidationMessage('error', 'Interviews must be at least 15 minutes long');
+            isValid = false;
+        }
+
         const dayOfWeek = start.getDay();
         if (dayOfWeek === 0 || dayOfWeek === 6) {
-            this.addValidationMessage('warning', 'Interview is scheduled on a weekend');
+            this.addValidationMessage('error', 'Interviews cannot be scheduled on a weekend');
+            isValid = false;
         }
 
         return isValid;
-    }
-
-    performAvailabilityCheck() {
-        // Simulate conflict detection (in real implementation, query existing events)
-        this.conflictCheckResults = [];
-        
-        // For demo purposes, randomly show conflicts
-        if (Math.random() > 0.7) {
-            this.conflictCheckResults = [
-                {
-                    id: 'conflict1',
-                    subject: 'Team Meeting',
-                    startTime: '2:00 PM',
-                    endTime: '3:00 PM'
-                }
-            ];
-            this.addValidationMessage('warning', 'Potential scheduling conflicts detected');
-        } else {
-            this.addValidationMessage('success', 'No scheduling conflicts found');
-        }
     }
 
     parseServerValidationErrors(fieldErrors) {
@@ -489,12 +489,13 @@ export default class CalendarIntegration extends LightningElement {
 
     addValidationMessage(type, text) {
         const cssClass = `slds-notify slds-notify_alert slds-alert_${type}`;
-        this.validationMessages.push({
-            id: Date.now() + Math.random(),
+        // Reassign instead of push(): without @track, changes inside an array do not re-render
+        this.validationMessages = [...this.validationMessages, {
+            id: `${this.validationMessages.length}-${text}`,
             type: type.charAt(0).toUpperCase() + type.slice(1),
-            text: text,
-            cssClass: cssClass
-        });
+            text,
+            cssClass
+        }];
     }
 
     clearValidationMessages() {
@@ -503,14 +504,16 @@ export default class CalendarIntegration extends LightningElement {
         this.showSuccessMessage = false;
     }
 
-    formatDateTimeLocal(date) {
-        const year = date.getFullYear();
-        const month = String(date.getMonth() + 1).padStart(2, '0');
-        const day = String(date.getDate()).padStart(2, '0');
-        const hours = String(date.getHours()).padStart(2, '0');
-        const minutes = String(date.getMinutes()).padStart(2, '0');
-        
-        return `${year}-${month}-${day}T${hours}:${minutes}`;
+    // lightning-input type="datetime" and the record API both use UTC ISO strings
+    toDateTimeValue(date) {
+        return date.toISOString();
+    }
+
+    formatTime(dateValue) {
+        return new Date(dateValue).toLocaleTimeString('en-US', {
+            hour: 'numeric',
+            minute: '2-digit'
+        });
     }
 
     formatDateShort(date) {

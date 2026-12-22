@@ -187,18 +187,6 @@
     }
 }
 
-/* Dark mode support */
-@media (prefers-color-scheme: dark) {
-    .rating-slider-container {
-        background-color: #2a2a2a;
-        border-color: #4a4a4a;
-        color: #e0e0e0;
-    }
-    
-    .rating-labels {
-        color: #b0b0b0;
-    }
-}
 
 /* Loading state styles */
 .slds-spinner_container {

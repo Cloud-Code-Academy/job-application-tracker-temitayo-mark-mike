@@ -8,7 +8,7 @@ public inherited sharing class JobApplicationCleanupBatch implements Database.Ba
     // Batch configuration
     public enum CleanupType { REMOVE_DUPLICATES, ARCHIVE_OLD, UPDATE_STALE, FULL_CLEANUP }
     
-    private CleanupType cleanupType;
+    private CleanupType operation;
     private Integer daysOld;
     private Boolean sendReport;
     
@@ -20,14 +20,20 @@ public inherited sharing class JobApplicationCleanupBatch implements Database.Ba
     private List<String> errors = new List<String>();
     private DateTime batchStartTime;
     
+    // Applications already seen in earlier chunks, so duplicates are found across the whole run
+    private Set<String> seenApplications = new Set<String>();
+    
+    private static final Integer STALE_AFTER_DAYS = 30;
+    private static final Set<String> FINISHED_STATUSES = new Set<String>{ 'Accepted', 'Closed' };
+    
     /**
      * @description Constructor with cleanup type
-     * @param cleanupType Type of cleanup to perform
+     * @param operation Type of cleanup to perform
      * @param daysOld Number of days old for archive operations
      * @param sendReport Whether to send completion report
      */
-    public JobApplicationCleanupBatch(CleanupType cleanupType, Integer daysOld, Boolean sendReport) {
-        this.cleanupType = cleanupType;
+    public JobApplicationCleanupBatch(CleanupType operation, Integer daysOld, Boolean sendReport) {
+        this.operation = operation;
         this.daysOld = daysOld != null ? daysOld : 365; // Default to 1 year
         this.sendReport = sendReport != null ? sendReport : true;
         this.batchStartTime = DateTime.now();
@@ -46,7 +52,7 @@ public inherited sharing class JobApplicationCleanupBatch implements Database.Ba
      * @return Database.QueryLocator for the records to process
      */
     public Database.QueryLocator start(Database.BatchableContext context) {
-        System.debug('JobApplicationCleanupBatch started with type: ' + cleanupType);
+        System.debug('JobApplicationCleanupBatch started with type: ' + operation);
         
         String query = buildQuery();
         System.debug('Batch query: ' + query);
@@ -63,7 +69,7 @@ public inherited sharing class JobApplicationCleanupBatch implements Database.Ba
         System.debug('Processing batch of ' + scope.size() + ' records');
         
         try {
-            switch on cleanupType {
+            switch on operation {
                 when REMOVE_DUPLICATES {
                     processDuplicates(scope);
                 }
@@ -109,7 +115,7 @@ public inherited sharing class JobApplicationCleanupBatch implements Database.Ba
         }
         
         // Chain next cleanup type if doing full cleanup
-        if (cleanupType == CleanupType.FULL_CLEANUP) {
+        if (operation == CleanupType.FULL_CLEANUP) {
             scheduleNextCleanupPhase();
         }
     }
@@ -119,151 +125,123 @@ public inherited sharing class JobApplicationCleanupBatch implements Database.Ba
      * @return SOQL query string
      */
     private String buildQuery() {
-        String baseQuery = 'SELECT Id, Company_Name__c, Position_Title__c, Status__c, ' +
-                          'Application_Date__c, LastModifiedDate, CreatedDate, Notes__c ';
-        String fromClause = 'FROM Job_Application__c ';
+        String baseQuery = 'SELECT Id, OwnerId, Company_Name__c, Position_Title__c, Status__c, ' +
+                          'Application_Date__c, Follow_Up_Date__c, CreatedDate, Notes__c ' +
+                          'FROM Job_Application__c ';
+        String notFinished = 'Status__c NOT IN (\'Accepted\', \'Closed\') ';
         String whereClause = '';
         
-        switch on cleanupType {
+        // String.valueOf gives the yyyy-MM-dd that SOQL needs; Date.format() is locale-specific
+        switch on operation {
             when REMOVE_DUPLICATES {
-                // Get all records for duplicate detection
                 whereClause = 'WHERE Company_Name__c != null AND Position_Title__c != null ';
             }
             when ARCHIVE_OLD {
-                // Get old records for archiving
-                Date cutoffDate = Date.today().addDays(-daysOld);
-                whereClause = 'WHERE Application_Date__c < ' + cutoffDate.format() + ' ';
+                whereClause = 'WHERE Application_Date__c < ' + String.valueOf(Date.today().addDays(-daysOld)) +
+                              ' AND ' + notFinished;
             }
             when UPDATE_STALE {
-                // Get records that haven't been updated recently
-                DateTime cutoffDateTime = DateTime.now().addDays(-30);
-                whereClause = 'WHERE LastModifiedDate < ' + cutoffDateTime.format() + ' ';
+                whereClause = 'WHERE Follow_Up_Date__c <= ' + String.valueOf(getStaleCutoff()) +
+                              ' AND ' + notFinished;
             }
             when FULL_CLEANUP {
-                // Get all records for comprehensive cleanup
                 whereClause = 'WHERE Id != null ';
             }
         }
         
-        String orderClause = 'ORDER BY CreatedDate ASC';
-        
-        return baseQuery + fromClause + whereClause + orderClause;
+        // Oldest first: the duplicate check keeps the first record it sees
+        return baseQuery + whereClause + 'ORDER BY CreatedDate ASC, Id ASC';
+    }
+    
+    private static Date getStaleCutoff() {
+        return Date.today().addDays(-STALE_AFTER_DAYS);
     }
     
     /**
-     * @description Process duplicate records
+     * @description Deletes duplicates, keeping the oldest. Records are duplicates only when owner,
+     * company, position and status all match: two people may apply for the same job, and an
+     * application that has moved on to another stage holds history worth keeping.
      * @param scope Records to check for duplicates
+     * @return The records that were not duplicates
      */
-    private void processDuplicates(List<Job_Application__c> scope) {
-        Map<String, List<Job_Application__c>> duplicateMap = new Map<String, List<Job_Application__c>>();
-        
-        // Group records by company + position combination
-        for (Job_Application__c jobApp : scope) {
-            String key = (jobApp.Company_Name__c + '|' + jobApp.Position_Title__c).toLowerCase();
-            
-            if (!duplicateMap.containsKey(key)) {
-                duplicateMap.put(key, new List<Job_Application__c>());
-            }
-            duplicateMap.get(key).add(jobApp);
-        }
-        
+    private List<Job_Application__c> processDuplicates(List<Job_Application__c> scope) {
+        List<Job_Application__c> recordsToKeep = new List<Job_Application__c>();
         List<Job_Application__c> recordsToDelete = new List<Job_Application__c>();
         
-        // Find duplicates (keep the oldest record)
-        for (String key : duplicateMap.keySet()) {
-            List<Job_Application__c> duplicates = duplicateMap.get(key);
+        for (Job_Application__c jobApp : scope) {
+            String key = String.join(new List<Object>{
+                jobApp.OwnerId, jobApp.Company_Name__c, jobApp.Position_Title__c, jobApp.Status__c
+            }, '|').toLowerCase();
             
-            if (duplicates.size() > 1) {
-                duplicatesFound += duplicates.size() - 1;
-                
-                // Sort by creation date (oldest first)
-                duplicates.sort(new JobApplicationDateComparator());
-                
-                // Mark all but the first (oldest) for deletion
-                for (Integer i = 1; i < duplicates.size(); i++) {
-                    recordsToDelete.add(duplicates[i]);
-                }
+            if (seenApplications.add(key)) {
+                recordsToKeep.add(jobApp);
+            } else {
+                recordsToDelete.add(jobApp);
             }
         }
         
-        // Delete duplicate records
-        if (!recordsToDelete.isEmpty()) {
-            try {
-                delete recordsToDelete;
-                recordsDeleted += recordsToDelete.size();
-                System.debug('Deleted ' + recordsToDelete.size() + ' duplicate records');
-            } catch (DmlException e) {
-                errors.add('Error deleting duplicates: ' + e.getMessage());
+        duplicatesFound += recordsToDelete.size();
+        
+        for (Database.DeleteResult result : Database.delete(recordsToDelete, false)) {
+            if (result.isSuccess()) {
+                recordsDeleted++;
+            } else {
+                errors.add('Error deleting duplicate: ' + result.getErrors()[0].getMessage());
             }
         }
+        
+        return recordsToKeep;
     }
     
     /**
-     * @description Process old records for archiving
+     * @description Closes applications older than the configured age
      * @param scope Records to archive
      */
     private void processArchiving(List<Job_Application__c> scope) {
-        List<Job_Application__c> recordsToUpdate = new List<Job_Application__c>();
-        
-        for (Job_Application__c jobApp : scope) {
-            // Mark as archived and add archive note
-            Job_Application__c updatedJobApp = new Job_Application__c(Id = jobApp.Id);
-            updatedJobApp.Status__c = 'Archived';
-            
-            String archiveNote = '\\n\\nARCHIVED: ' + DateTime.now().format() + 
-                               ' - Record archived due to age (' + daysOld + ' days)';
-            updatedJobApp.Notes__c = (jobApp.Notes__c ?? '') + archiveNote;
-            
-            recordsToUpdate.add(updatedJobApp);
-        }
-        
-        // Update records
-        if (!recordsToUpdate.isEmpty()) {
-            try {
-                update recordsToUpdate;
-                recordsUpdated += recordsToUpdate.size();
-                System.debug('Archived ' + recordsToUpdate.size() + ' old records');
-            } catch (DmlException e) {
-                errors.add('Error archiving records: ' + e.getMessage());
-            }
-        }
+        closeApplications(scope, 'ARCHIVED', 'closed by an automated process: older than ' + daysOld + ' days');
     }
     
     /**
-     * @description Process stale records that need updates
-     * @param scope Records to update
+     * @description Closes applications whose follow-up date passed 30 or more days ago
+     * @param scope Records to check
      */
     private void processStaleRecords(List<Job_Application__c> scope) {
-        List<Job_Application__c> recordsToUpdate = new List<Job_Application__c>();
+        List<Job_Application__c> staleApplications = new List<Job_Application__c>();
         
         for (Job_Application__c jobApp : scope) {
-            Job_Application__c updatedJobApp = new Job_Application__c(Id = jobApp.Id);
-            Boolean needsUpdate = false;
-            
-            // Clean up status if it's inconsistent
-            if (String.isBlank(jobApp.Status__c)) {
-                updatedJobApp.Status__c = 'Applied';
-                needsUpdate = true;
-            }
-            
-            // Add maintenance note
-            if (needsUpdate) {
-                String maintenanceNote = '\\n\\nMAINTENANCE: ' + DateTime.now().format() + 
-                                       ' - Record updated during batch maintenance';
-                updatedJobApp.Notes__c = (jobApp.Notes__c ?? '') + maintenanceNote;
-                
-                recordsToUpdate.add(updatedJobApp);
+            if (jobApp.Follow_Up_Date__c != null &&
+                jobApp.Follow_Up_Date__c <= getStaleCutoff() &&
+                !FINISHED_STATUSES.contains(jobApp.Status__c)) {
+                staleApplications.add(jobApp);
             }
         }
         
-        // Update records
-        if (!recordsToUpdate.isEmpty()) {
-            try {
-                update recordsToUpdate;
-                recordsUpdated += recordsToUpdate.size();
-                System.debug('Updated ' + recordsToUpdate.size() + ' stale records');
-            } catch (DmlException e) {
-                errors.add('Error updating stale records: ' + e.getMessage());
+        closeApplications(staleApplications, 'STALE',
+            'closed by an automated process: no follow-up for ' + STALE_AFTER_DAYS + ' days');
+    }
+    
+    /**
+     * @description Sets the status to Closed and records the reason in the notes
+     */
+    private void closeApplications(List<Job_Application__c> jobApps, String label, String reason) {
+        List<Job_Application__c> recordsToUpdate = new List<Job_Application__c>();
+        Integer maxLength = Job_Application__c.Notes__c.getDescribe().getLength();
+        
+        for (Job_Application__c jobApp : jobApps) {
+            String note = label + ' ' + DateTime.now().format() + ' - ' + reason;
+            String notes = String.isBlank(jobApp.Notes__c) ? note : note + '\n\n' + jobApp.Notes__c;
+            recordsToUpdate.add(new Job_Application__c(
+                Id = jobApp.Id,
+                Status__c = 'Closed',
+                Notes__c = notes.left(maxLength)
+            ));
+        }
+        
+        for (Database.SaveResult result : Database.update(recordsToUpdate, false)) {
+            if (result.isSuccess()) {
+                recordsUpdated++;
+            } else {
+                errors.add('Error closing application: ' + result.getErrors()[0].getMessage());
             }
         }
     }
@@ -273,11 +251,8 @@ public inherited sharing class JobApplicationCleanupBatch implements Database.Ba
      * @param scope Records to process
      */
     private void processFullCleanup(List<Job_Application__c> scope) {
-        // First remove duplicates
-        processDuplicates(scope);
-        
-        // Then update stale records
-        processStaleRecords(scope);
+        // Deleted duplicates must not reach the stale check
+        processStaleRecords(processDuplicates(scope));
         
         // Note: Archiving is handled separately to avoid conflicts
     }
@@ -290,7 +265,7 @@ public inherited sharing class JobApplicationCleanupBatch implements Database.Ba
     private void sendCompletionReport(Database.BatchableContext context, Long processingTime) {
         try {
             // Create completion report
-            String reportSubject = 'Job Application Cleanup Batch Completed - ' + cleanupType;
+            String reportSubject = 'Job Application Cleanup Batch Completed - ' + operation;
             String reportBody = buildReportBody(context, processingTime);
             
             // In a real implementation, you would send an email or create a platform event
@@ -313,24 +288,24 @@ public inherited sharing class JobApplicationCleanupBatch implements Database.Ba
      * @return Formatted report body
      */
     private String buildReportBody(Database.BatchableContext context, Long processingTime) {
-        String report = 'Job Application Cleanup Batch Results\\n\\n';
-        report += 'Batch Job ID: ' + context.getJobId() + '\\n';
-        report += 'Cleanup Type: ' + cleanupType + '\\n';
-        report += 'Start Time: ' + batchStartTime.format() + '\\n';
-        report += 'End Time: ' + DateTime.now().format() + '\\n';
-        report += 'Processing Time: ' + (processingTime / 1000) + ' seconds\\n\\n';
+        String report = 'Job Application Cleanup Batch Results\n\n';
+        report += 'Batch Job ID: ' + context.getJobId() + '\n';
+        report += 'Cleanup Type: ' + operation + '\n';
+        report += 'Start Time: ' + batchStartTime.format() + '\n';
+        report += 'End Time: ' + DateTime.now().format() + '\n';
+        report += 'Processing Time: ' + (processingTime / 1000) + ' seconds\n\n';
         
-        report += 'RESULTS:\\n';
-        report += '- Total Records Processed: ' + totalRecordsProcessed + '\\n';
-        report += '- Records Updated: ' + recordsUpdated + '\\n';
-        report += '- Records Deleted: ' + recordsDeleted + '\\n';
-        report += '- Duplicates Found: ' + duplicatesFound + '\\n';
-        report += '- Errors Encountered: ' + errors.size() + '\\n\\n';
+        report += 'RESULTS:\n';
+        report += '- Total Records Processed: ' + totalRecordsProcessed + '\n';
+        report += '- Records Updated: ' + recordsUpdated + '\n';
+        report += '- Records Deleted: ' + recordsDeleted + '\n';
+        report += '- Duplicates Found: ' + duplicatesFound + '\n';
+        report += '- Errors Encountered: ' + errors.size() + '\n\n';
         
         if (!errors.isEmpty()) {
-            report += 'ERRORS:\\n';
+            report += 'ERRORS:\n';
             for (String error : errors) {
-                report += '- ' + error + '\\n';
+                report += '- ' + error + '\n';
             }
         }
         
@@ -359,17 +334,6 @@ public inherited sharing class JobApplicationCleanupBatch implements Database.Ba
             System.debug('Archiving phase scheduled for: ' + scheduleTime.format());
         } catch (Exception e) {
             errors.add('Error scheduling next cleanup phase: ' + e.getMessage());
-        }
-    }
-    
-    /**
-     * @description Comparator class for sorting Job Applications by creation date
-     */
-    public class JobApplicationDateComparator implements Comparator<Job_Application__c> {
-        public Integer compare(Job_Application__c a, Job_Application__c b) {
-            if (a.CreatedDate == b.CreatedDate) return 0;
-            if (a.CreatedDate < b.CreatedDate) return -1;
-            return 1;
         }
     }
 }

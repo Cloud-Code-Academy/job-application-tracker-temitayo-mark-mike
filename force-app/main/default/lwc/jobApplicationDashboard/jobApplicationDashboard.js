@@ -1,6 +1,7 @@
 import { LightningElement, api, wire } from 'lwc';
 import { getRecord } from 'lightning/uiRecordApi';
 import { ShowToastEvent } from 'lightning/platformShowToastEvent';
+import { NavigationMixin } from 'lightning/navigation';
 import { refreshApex } from '@salesforce/apex';
 import getJobApplicationStats from '@salesforce/apex/ApplicationAnalyticsService.getJobApplicationStats';
 import getRecentApplications from '@salesforce/apex/ApplicationAnalyticsService.getRecentApplications';
@@ -20,7 +21,7 @@ const CURRENT_RECORD_FIELDS = [
     APPLICATION_DATE_FIELD
 ];
 
-export default class JobApplicationDashboard extends LightningElement {
+export default class JobApplicationDashboard extends NavigationMixin(LightningElement) {
     @api recordId; // Current Job Application record ID
     
     // Component state
@@ -31,6 +32,10 @@ export default class JobApplicationDashboard extends LightningElement {
     recentApplications = [];
     selectedTimeframe = '30';
     showDetailedView = false;
+
+    // Kept so refreshApex can reload them; it needs the wired result, not the handler
+    wiredStatsResult;
+    wiredRecentResult;
 
     // Timeframe options for filtering
     timeframeOptions = [
@@ -73,7 +78,9 @@ export default class JobApplicationDashboard extends LightningElement {
 
     // Wire to get dashboard statistics
     @wire(getJobApplicationStats, { timeframeDays: '$selectedTimeframe' })
-    wiredStats({ error, data }) {
+    wiredStats(result) {
+        this.wiredStatsResult = result;
+        const { error, data } = result;
         if (data) {
             this.dashboardStats = data;
             this.error = null;
@@ -88,7 +95,9 @@ export default class JobApplicationDashboard extends LightningElement {
 
     // Wire to get recent applications
     @wire(getRecentApplications, { limitCount: 5 })
-    wiredRecentApplications({ error, data }) {
+    wiredRecentApplications(result) {
+        this.wiredRecentResult = result;
+        const { error, data } = result;
         if (data) {
             this.recentApplications = data.map(app => ({
                 id: app.Id,
@@ -119,27 +128,39 @@ export default class JobApplicationDashboard extends LightningElement {
         return this.formatCurrency(this.dashboardStats?.averageSalary || 0);
     }
 
-    get responseRate() {
-        const total = this.dashboardStats?.totalApplications || 0;
-        const responses = this.dashboardStats?.responsesReceived || 0;
-        return total > 0 ? Math.round((responses / total) * 100) : 0;
+    get successRate() {
+        return Math.round(this.dashboardStats?.successRate || 0);
     }
 
     get interviewRate() {
-        const total = this.dashboardStats?.totalApplications || 0;
-        const interviews = this.dashboardStats?.interviewsScheduled || 0;
-        return total > 0 ? Math.round((interviews / total) * 100) : 0;
+        return Math.round(this.dashboardStats?.interviewRate || 0);
+    }
+
+    get detailedViewLabel() {
+        return this.showDetailedView ? 'Simple View' : 'Detailed View';
+    }
+
+    get detailedViewIcon() {
+        return this.showDetailedView ? 'utility:collapse_all' : 'utility:expand_all';
+    }
+
+    get showNoData() {
+        return !this.isLoading && !this.error && !this.hasData;
     }
 
     get statusBreakdown() {
         if (!this.dashboardStats?.statusBreakdown) return [];
         
-        return Object.entries(this.dashboardStats.statusBreakdown).map(([status, count]) => ({
-            status,
-            count,
-            percentage: this.totalApplications > 0 ? Math.round((count / this.totalApplications) * 100) : 0,
-            cssClass: this.getStatusClass(status)
-        }));
+        return Object.entries(this.dashboardStats.statusBreakdown).map(([status, count]) => {
+            const percentage = this.totalApplications > 0 ? Math.round((count / this.totalApplications) * 100) : 0;
+            return {
+                status,
+                count,
+                percentage,
+                progressStyle: `width: ${percentage}%`,
+                cssClass: this.getStatusClass(status)
+            };
+        });
     }
 
     get topCompanies() {
@@ -187,36 +208,40 @@ export default class JobApplicationDashboard extends LightningElement {
         this.showDetailedView = !this.showDetailedView;
     }
 
-    handleRefresh() {
+    async handleRefresh() {
         this.isLoading = true;
-        
-        // Refresh all wired data
-        return refreshApex(this.wiredStats)
-            .then(() => refreshApex(this.wiredRecentApplications))
-            .then(() => {
-                this.showToast('Success', 'Dashboard data refreshed', 'success');
-                this.isLoading = false;
-            })
-            .catch(error => {
-                this.showToast('Error', 'Failed to refresh data', 'error');
-                this.isLoading = false;
-            });
+
+        try {
+            await Promise.all([refreshApex(this.wiredStatsResult), refreshApex(this.wiredRecentResult)]);
+            this.showToast('Success', 'Dashboard data refreshed', 'success');
+        } catch (error) {
+            console.error('Error refreshing dashboard:', error);
+            this.showToast('Error', 'Failed to refresh data', 'error');
+        } finally {
+            this.isLoading = false;
+        }
     }
 
     handleApplicationClick(event) {
-        const applicationId = event.currentTarget.dataset.id;
-        
-        // Navigate to the selected application record
-        this.dispatchEvent(new CustomEvent('navigate', {
-            detail: {
-                type: 'standard__recordPage',
-                attributes: {
-                    recordId: applicationId,
-                    objectApiName: 'Job_Application__c',
-                    actionName: 'view'
-                }
+        this[NavigationMixin.Navigate]({
+            type: 'standard__recordPage',
+            attributes: {
+                recordId: event.currentTarget.dataset.id,
+                objectApiName: 'Job_Application__c',
+                actionName: 'view'
             }
-        }));
+        });
+    }
+
+    handleViewAllApplications() {
+        this[NavigationMixin.Navigate]({
+            type: 'standard__objectPage',
+            attributes: {
+                objectApiName: 'Job_Application__c',
+                actionName: 'list'
+            },
+            state: { filterName: 'All_Job_Applications' }
+        });
     }
 
     // Keyboard accessibility — Enter/Space activates clickable list items
@@ -242,11 +267,12 @@ export default class JobApplicationDashboard extends LightningElement {
     formatDate(dateValue) {
         if (!dateValue) return 'Not specified';
         
-        const date = new Date(dateValue);
-        return date.toLocaleDateString('en-US', {
+        // Apex dates have no time and parse as midnight UTC, which is the day before in the Americas
+        return new Date(dateValue).toLocaleDateString('en-US', {
             year: 'numeric',
             month: 'short',
-            day: 'numeric'
+            day: 'numeric',
+            timeZone: 'UTC'
         });
     }
 
@@ -260,16 +286,6 @@ export default class JobApplicationDashboard extends LightningElement {
             message,
             variant
         }));
-    }
-
-    // Lifecycle methods
-    connectedCallback() {
-        // Component initialization
-        this.isLoading = true;
-    }
-
-    disconnectedCallback() {
-        // Cleanup if needed
     }
 
     errorCallback(error, stack) {
