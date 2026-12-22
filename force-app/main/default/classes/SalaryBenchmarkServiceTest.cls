@@ -63,7 +63,7 @@ public inherited sharing class SalaryBenchmarkServiceTest {
             '    {"level": "mid", "average": 128000, "min": 110000, "max": 145000, "sample_size": 600},\n' +
             '    {"level": "senior", "average": 155000, "min": 140000, "max": 170000, "sample_size": 350}\n' +
             '  ]\n' +
-            '}';\n        
+            '}';        
         Test.setMock(HttpCalloutMock.class, new MockHttpResponseGenerator(200, mockResponse));
         
         SalaryBenchmarkService service = new SalaryBenchmarkService();
@@ -93,7 +93,7 @@ public inherited sharing class SalaryBenchmarkServiceTest {
             '    {"month": "2024-11", "average_salary": 123000, "sample_size": 140},\n' +
             '    {"month": "2024-10", "average_salary": 121000, "sample_size": 135}\n' +
             '  ]\n' +
-            '}';\n        
+            '}';        
         Test.setMock(HttpCalloutMock.class, new MockHttpResponseGenerator(200, mockResponse));
         
         SalaryBenchmarkService service = new SalaryBenchmarkService();
@@ -122,7 +122,7 @@ public inherited sharing class SalaryBenchmarkServiceTest {
             '  },\n' +
             '  "sample_size": 1250,\n' +
             '  "last_updated": "2025-01-01"\n' +
-            '}';\n        
+            '}';        
         Test.setMock(HttpCalloutMock.class, new MockHttpResponseGenerator(200, mockResponse));
         
         Job_Application__c jobApp = [SELECT Id FROM Job_Application__c WHERE Position_Title__c = 'Software Engineer' LIMIT 1];
@@ -267,7 +267,7 @@ public inherited sharing class SalaryBenchmarkServiceTest {
             '    "median": 110000,\n' +
             '    "average": 115000\n' +
             '  }\n' +
-            '}';\n        
+            '}';        
         Test.setMock(HttpCalloutMock.class, new MockHttpResponseGenerator(200, mockResponse));
         
         Job_Application__c jobApp = [SELECT Id FROM Job_Application__c WHERE Position_Title__c = 'Data Scientist' LIMIT 1];

@@ -6,6 +6,32 @@
 
 ---
 
+## December 2026: working toolchain, accurate data, redesigned pages
+
+**Fixed**
+- `npm ci` failed on conflicting dependencies, so lint and Jest could not run. Both now run in CI on every pull request.
+- Saved records used 2023 tax rates while the calculator used 2025. Both now read the same metadata, updated for 2026.
+- "Check Availability" returned random results. It now checks the user's Salesforce calendar.
+- `jobApplicationDashboard` could not compile and called Apex methods that didn't exist.
+- Saved and Applying applications were missing from the Kanban board and CSV export.
+- Apex compile errors across the interview, enrichment, cleanup, weather and monitoring classes.
+- Permission sets lacked access to the Apex classes behind the app's pages, and listed required fields, which blocks deployment.
+- Dates displayed a day early in the Americas, and times ignored the user's Salesforce time zone.
+
+**Added**
+- Drag-and-drop status changes on the Kanban board, with a menu for keyboard and touch, plus search.
+- Side-by-side offer comparison in the salary calculator.
+- "Up next" on the home page: upcoming interviews and follow-ups due.
+- Shared `theme` and `jobUtils` modules, and `npm run validate:lwc`.
+
+**Removed**
+- "Deploy to Production" and "Clear Cache" buttons, which reported success without doing anything.
+- The calculator's client/server switch, since both now give the same answer.
+
+Remaining gaps: `docs/project/KNOWN_GAPS.md`.
+
+---
+
 ## Changes Made
 
 ### 1. API Version: 58.0 / 60.0 → 62.0 (Winter '25)

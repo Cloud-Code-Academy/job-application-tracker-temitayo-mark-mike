@@ -4,7 +4,10 @@ import getSecurityAssessment from '@salesforce/apex/SecurityGovernanceService.ge
 
 jest.mock(
     '@salesforce/apex/SecurityGovernanceService.getSecurityAssessment',
-    () => ({ default: jest.fn() }),
+    () => {
+        const { createApexTestWireAdapter } = require('@salesforce/sfdx-lwc-jest');
+        return { default: createApexTestWireAdapter(jest.fn()) };
+    },
     { virtual: true }
 );
 jest.mock(
@@ -37,7 +40,8 @@ describe('c-security-governance-dashboard', () => {
         });
         document.body.appendChild(element);
 
-        expect(element.isLoading).toBe(false);
+        expect(element.shadowRoot.querySelector('lightning-spinner')).toBeNull();
+        expect(element.shadowRoot.querySelector('[role="alert"]')).toBeNull();
     });
 
     it('loads security data via wire', () => {
@@ -54,7 +58,8 @@ describe('c-security-governance-dashboard', () => {
         });
 
         return Promise.resolve().then(() => {
-            expect(element.errorMessage).toBe('');
+            expect(element.shadowRoot.querySelector('.security-value').textContent).toBe('85');
+            expect(element.shadowRoot.querySelector('[role="alert"]')).toBeNull();
         });
     });
 
@@ -67,7 +72,9 @@ describe('c-security-governance-dashboard', () => {
         getSecurityAssessment.error({ message: 'Server error' });
 
         return Promise.resolve().then(() => {
-            expect(element.errorMessage).toBe('Failed to load security assessment');
+            expect(element.shadowRoot.querySelector('[role="alert"]').textContent).toContain(
+                'Failed to load security assessment'
+            );
         });
     });
 });

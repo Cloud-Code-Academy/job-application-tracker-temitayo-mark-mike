@@ -343,12 +343,6 @@ export default class PerformanceOptimizationDashboard extends LightningElement {
         }
     }
     
-    handleClearCache() {
-        // Simulate cache clearing
-        this.showToast('Success', 'Cache cleared successfully', 'success');
-        this.handleRefreshMetrics();
-    }
-    
     handleExportReport() {
         const reportData = this.generatePerformanceReport();
         const csvContent = this.convertToCSV(reportData);

@@ -98,6 +98,45 @@ public inherited sharing class SalaryBenchmarkService extends BaseApiService {
     }
     
     /**
+     * @description Get monthly salary trend data, as returned by the API
+     * @param jobTitle Job title to look up
+     * @param location Location (optional)
+     * @param months Number of months of history
+     * @return Trend points (month, average_salary, sample_size), empty if unavailable
+     */
+    public List<Map<String, Object>> getSalaryTrends(String jobTitle, String location, Integer months) {
+        List<Map<String, Object>> trends = new List<Map<String, Object>>();
+        if (String.isBlank(jobTitle)) {
+            return trends;
+        }
+        
+        try {
+            ApiRequest request = new ApiRequest();
+            request.endpoint = NAMED_CREDENTIAL + '/trends';
+            request.method = HTTP_GET;
+            request.parameters.put('title', jobTitle);
+            if (String.isNotBlank(location)) {
+                request.parameters.put('location', location);
+            }
+            request.parameters.put('months', String.valueOf(months != null ? months : 12));
+            
+            ApiResponse response = makeCallout(request);
+            if (response.isSuccess) {
+                Map<String, Object> payload = (Map<String, Object>) JSON.deserializeUntyped(response.body);
+                List<Object> points = (List<Object>) payload.get('trends');
+                if (points != null) {
+                    for (Object point : points) {
+                        trends.add((Map<String, Object>) point);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            System.debug(LoggingLevel.ERROR, 'Error getting salary trends: ' + e.getMessage());
+        }
+        return trends;
+    }
+    
+    /**
      * @description Enrich Job Application with salary benchmark data
      * @param jobAppId Job Application record ID
      * @return True if enrichment was successful

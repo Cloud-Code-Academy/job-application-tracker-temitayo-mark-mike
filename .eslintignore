@@ -14,3 +14,7 @@
 **/aura/**/*.xml
 **/aura/**/*.app
 .sfdx
+
+# Unfinished components. See docs/project/KNOWN_GAPS.md
+**/lwc/mobileFeedbackCapture/**
+**/lwc/performanceDashboard/**

@@ -1,33 +1,14 @@
 import { LightningElement, api, wire } from 'lwc';
 import { ShowToastEvent } from 'lightning/platformShowToastEvent';
 import { getRecord, getFieldValue } from 'lightning/uiRecordApi';
-import { refreshApex } from '@salesforce/apex';
 import createFeedback from '@salesforce/apex/InterviewFeedbackService.createFeedback';
 import getFeedbackTemplate from '@salesforce/apex/FeedbackTemplateService.getFeedbackTemplate';
 
 // Job Application fields
-import JOB_APPLICATION_OBJECT from '@salesforce/schema/Job_Application__c';
 import POSITION_TITLE_FIELD from '@salesforce/schema/Job_Application__c.Position_Title__c';
 import COMPANY_NAME_FIELD from '@salesforce/schema/Job_Application__c.Company_Name__c';
 
 // Interview Feedback fields
-import INTERVIEW_FEEDBACK_OBJECT from '@salesforce/schema/Interview_Feedback__c';
-import JOB_APPLICATION_FIELD from '@salesforce/schema/Interview_Feedback__c.Job_Application__c';
-import INTERVIEW_ROUND_FIELD from '@salesforce/schema/Interview_Feedback__c.Interview_Round__c';
-import INTERVIEW_TYPE_FIELD from '@salesforce/schema/Interview_Feedback__c.Interview_Type__c';
-import INTERVIEWER_NAME_FIELD from '@salesforce/schema/Interview_Feedback__c.Interviewer_Name__c';
-import INTERVIEWER_EMAIL_FIELD from '@salesforce/schema/Interview_Feedback__c.Interviewer_Email__c';
-import INTERVIEW_DATE_FIELD from '@salesforce/schema/Interview_Feedback__c.Interview_Date__c';
-import DURATION_MINUTES_FIELD from '@salesforce/schema/Interview_Feedback__c.Duration_Minutes__c';
-import TECHNICAL_RATING_FIELD from '@salesforce/schema/Interview_Feedback__c.Technical_Rating__c';
-import COMMUNICATION_RATING_FIELD from '@salesforce/schema/Interview_Feedback__c.Communication_Rating__c';
-import CULTURAL_FIT_RATING_FIELD from '@salesforce/schema/Interview_Feedback__c.Cultural_Fit_Rating__c';
-import DETAILED_FEEDBACK_FIELD from '@salesforce/schema/Interview_Feedback__c.Detailed_Feedback__c';
-import STRENGTHS_FIELD from '@salesforce/schema/Interview_Feedback__c.Strengths__c';
-import AREAS_FOR_IMPROVEMENT_FIELD from '@salesforce/schema/Interview_Feedback__c.Areas_for_Improvement__c';
-import RECOMMENDATION_FIELD from '@salesforce/schema/Interview_Feedback__c.Recommendation__c';
-import IS_CONFIDENTIAL_FIELD from '@salesforce/schema/Interview_Feedback__c.Is_Confidential__c';
-import FEEDBACK_STATUS_FIELD from '@salesforce/schema/Interview_Feedback__c.Feedback_Status__c';
 
 const JOB_APPLICATION_FIELDS = [POSITION_TITLE_FIELD, COMPANY_NAME_FIELD];
 
@@ -149,7 +130,7 @@ export default class InterviewFeedbackCollector extends LightningElement {
             Interview_Round__c: '',
             Interviewer_Name__c: '',
             Interviewer_Email__c: '',
-            Interview_Date__c: new Date().toISOString().split('T')[0],
+            Interview_Date__c: new Date().toISOString(),
             Duration_Minutes__c: 60,
             Technical_Rating__c: 3,
             Communication_Rating__c: 3,
@@ -172,8 +153,10 @@ export default class InterviewFeedbackCollector extends LightningElement {
 
     setupOfflineHandling() {
         // Listen for online/offline events
-        window.addEventListener('online', this.handleOnline.bind(this));
-        window.addEventListener('offline', this.handleOffline.bind(this));
+        this.onlineListener = () => this.handleOnline();
+        this.offlineListener = () => this.handleOffline();
+        window.addEventListener('online', this.onlineListener);
+        window.addEventListener('offline', this.offlineListener);
         
         // Check initial connection status
         this.isOffline = !navigator.onLine;
@@ -230,8 +213,8 @@ export default class InterviewFeedbackCollector extends LightningElement {
     }
 
     cleanup() {
-        window.removeEventListener('online', this.handleOnline.bind(this));
-        window.removeEventListener('offline', this.handleOffline.bind(this));
+        window.removeEventListener('online', this.onlineListener);
+        window.removeEventListener('offline', this.offlineListener);
         
         if (this.recognition) {
             this.recognition.abort();
@@ -256,7 +239,7 @@ export default class InterviewFeedbackCollector extends LightningElement {
     applyTemplate(template) {
         // Apply template configuration to form
         if (template.Interview_Type__c) {
-            this.feedbackData.Interview_Type__c = template.Interview_Type__c;
+            this.feedbackData = { ...this.feedbackData, Interview_Type__c: template.Interview_Type__c };
         }
         
         // Parse template configuration if available
@@ -274,7 +257,7 @@ export default class InterviewFeedbackCollector extends LightningElement {
         // Apply dynamic form configuration
         // This could include custom fields, validation rules, etc.
         if (config.defaultValues) {
-            Object.assign(this.feedbackData, config.defaultValues);
+            this.feedbackData = { ...this.feedbackData, ...config.defaultValues };
         }
     }
 
@@ -326,12 +309,13 @@ export default class InterviewFeedbackCollector extends LightningElement {
         this.saveFeedback();
     }
 
-    handleSuccess(event) {
+    handleSuccess() {
         this.showSuccessMessage = true;
         this.clearLocalStorage();
         this.showToast('Success', 'Interview feedback saved successfully!', 'success');
         
         // Reset form after successful save
+        // eslint-disable-next-line @lwc/lwc/no-async-operation
         setTimeout(() => {
             this.resetForm();
         }, 2000);
@@ -395,11 +379,14 @@ export default class InterviewFeedbackCollector extends LightningElement {
         if (this.offlineData.length === 0) return;
         
         try {
-            for (const data of this.offlineData) {
-                await this.saveFeedbackToServer(data);
+            // Drop each record once it is saved, so a failure partway through can't resend the earlier ones
+            while (this.offlineData.length > 0) {
+                // eslint-disable-next-line no-await-in-loop
+                await this.saveFeedbackToServer(this.offlineData[0]);
+                this.offlineData = this.offlineData.slice(1);
+                localStorage.setItem('interviewFeedbackOffline', JSON.stringify(this.offlineData));
             }
             
-            this.offlineData = [];
             this.clearLocalStorage();
             this.showToast('Sync Complete', 'Offline data has been synchronized.', 'success');
         } catch (error) {
@@ -436,26 +423,24 @@ export default class InterviewFeedbackCollector extends LightningElement {
                 this.saveOffline();
             } else {
                 await this.saveFeedbackToServer(this.feedbackData);
-                this.handleSuccess({ detail: { id: 'new-record' } });
+                this.handleSuccess();
             }
         } catch (error) {
             console.error('Error saving feedback:', error);
-            this.addError('Failed to save feedback: ' + error.body?.message || error.message);
+            this.addError(`Failed to save feedback: ${error.body?.message || error.message}`);
         } finally {
             this.isSaving = false;
         }
     }
 
     async saveFeedbackToServer(feedbackData) {
-        const feedbackList = [feedbackData];
-        return await createFeedback({ feedbackRecords: feedbackList });
+        // "timestamp" was only ever a local marker; Apex rejects properties that aren't fields
+        const { timestamp, ...record } = feedbackData; // eslint-disable-line no-unused-vars
+        return createFeedback({ feedbackRecords: [record] });
     }
 
     saveOffline() {
-        this.offlineData.push({
-            ...this.feedbackData,
-            timestamp: new Date().toISOString()
-        });
+        this.offlineData = [...this.offlineData, { ...this.feedbackData }];
         
         try {
             localStorage.setItem('interviewFeedbackOffline', JSON.stringify(this.offlineData));
@@ -522,6 +507,8 @@ export default class InterviewFeedbackCollector extends LightningElement {
                     errors.push({ message: 'Please provide at least one rating' });
                 }
                 break;
+            default:
+                break;
         }
         
         return errors;
@@ -547,6 +534,7 @@ export default class InterviewFeedbackCollector extends LightningElement {
         
         document.body.appendChild(announcement_element);
         
+        // eslint-disable-next-line @lwc/lwc/no-async-operation
         setTimeout(() => {
             document.body.removeChild(announcement_element);
         }, 1000);

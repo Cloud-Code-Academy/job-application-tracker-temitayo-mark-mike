@@ -195,14 +195,15 @@ export default class ExecutiveKpiDashboard extends NavigationMixin(LightningElem
             const currentDate = new Date();
             
             switch (this.selectedTimePeriod) {
-                case 'lastQuarter':
+                case 'lastQuarter': {
                     const quarter = Math.floor((currentDate.getMonth()) / 3) + 1;
                     reportData = await getQuarterlyBusinessReview({ 
                         year: currentDate.getFullYear(), 
                         quarter: quarter 
                     });
-                    this.generateQuarterlyReport(reportData);
+                    this.generateQuarterlyReport();
                     break;
+                }
                     
                 case 'last30':
                     reportData = await getMonthlyPerformanceReport({ 
@@ -286,12 +287,12 @@ export default class ExecutiveKpiDashboard extends NavigationMixin(LightningElem
         }
     }
     
-    generateQuarterlyReport(data) {
+    generateQuarterlyReport() {
         // Process quarterly report data
         this.showToast('Success', 'Quarterly report generated', 'success');
     }
     
-    generateMonthlyReport(data) {
+    generateMonthlyReport() {
         // Process monthly report data
         this.showToast('Success', 'Monthly report generated', 'success');
     }

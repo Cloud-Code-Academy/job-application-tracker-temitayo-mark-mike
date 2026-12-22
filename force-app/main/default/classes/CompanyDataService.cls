@@ -76,6 +76,42 @@ public inherited sharing class CompanyDataService extends BaseApiService {
     }
     
     /**
+     * @description Get company data by website domain
+     * @param domain Domain or URL, e.g. example.com or https://www.example.com/careers
+     * @return CompanyData or null if not found
+     */
+    public CompanyData getCompanyByDomain(String domain) {
+        if (String.isBlank(domain)) {
+            return null;
+        }
+        
+        try {
+            ApiRequest request = new ApiRequest();
+            request.endpoint = NAMED_CREDENTIAL + '/companies/search';
+            request.method = HTTP_GET;
+            request.parameters.put('domain', cleanDomain(domain));
+            request.parameters.put('include', 'details,ratings,technologies');
+            
+            ApiResponse response = makeCallout(request);
+            if (response.isSuccess) {
+                return parseCompanyResponse(response.body);
+            }
+            System.debug(LoggingLevel.ERROR, 'Company API call failed: ' + response.errorMessage);
+        } catch (Exception e) {
+            System.debug(LoggingLevel.ERROR, 'Error getting company data by domain: ' + e.getMessage());
+        }
+        return null;
+    }
+    
+    // Strips protocol, www prefix, path and query string
+    private static String cleanDomain(String domain) {
+        return domain.trim().toLowerCase()
+            .replaceFirst('^https?://', '')
+            .replaceFirst('^www\\.', '')
+            .replaceFirst('[/?#].*$', '');
+    }
+    
+    /**
      * @description Enrich Job Application with company data
      * @param jobAppId Job Application record ID
      * @return True if enrichment was successful

@@ -356,8 +356,8 @@ public inherited sharing class WeatherAPIService {
         public DateTime timestamp;
         
         public WeatherResponse(String city, String country, Decimal temp, Decimal feels, 
-                              Decimal humid, Decimal press, String cond, String desc,
-                              Decimal windSpd, Integer windDir, DateTime time) {
+                              Decimal humid, Decimal press, String cond, String descriptionText,
+                              Decimal windSpd, Integer windDir, DateTime observedAt) {
             this.cityName = city;
             this.countryCode = country;
             this.temperature = temp;
@@ -365,10 +365,10 @@ public inherited sharing class WeatherAPIService {
             this.humidity = humid;
             this.pressure = press;
             this.condition = cond;
-            this.description = desc;
+            this.description = descriptionText;
             this.windSpeed = windSpd;
             this.windDirection = windDir;
-            this.timestamp = time;
+            this.timestamp = observedAt;
         }
         
         /**

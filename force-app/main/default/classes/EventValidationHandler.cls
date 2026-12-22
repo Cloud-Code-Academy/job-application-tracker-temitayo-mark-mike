@@ -91,8 +91,13 @@ public with sharing class EventValidationHandler {
         Set<Id> ownerIds = new Set<Id>();
         Map<Id, List<Event>> ownerToEvents = new Map<Id, List<Event>>();
         
+        Datetime earliestStart;
+        Datetime latestEnd;
+        
         for (Event evt : events) {
             ownerIds.add(evt.OwnerId);
+            if (earliestStart == null || evt.StartDateTime < earliestStart) earliestStart = evt.StartDateTime;
+            if (latestEnd == null || evt.EndDateTime > latestEnd) latestEnd = evt.EndDateTime;
             
             if (!ownerToEvents.containsKey(evt.OwnerId)) {
                 ownerToEvents.put(evt.OwnerId, new List<Event>());
@@ -100,13 +105,13 @@ public with sharing class EventValidationHandler {
             ownerToEvents.get(evt.OwnerId).add(evt);
         }
         
-        // Query existing events for the same owners
+        // Query only events in the affected window, so busy calendars stay within query limits
         List<Event> existingEvents = [
             SELECT Id, OwnerId, StartDateTime, EndDateTime, Subject
             FROM Event
             WHERE OwnerId IN :ownerIds
-            AND StartDateTime != null
-            AND EndDateTime != null
+            AND StartDateTime < :latestEnd
+            AND EndDateTime > :earliestStart
             AND (Id NOT IN :events OR Id = null)
         ];
         
@@ -159,7 +164,8 @@ public with sharing class EventValidationHandler {
             Integer endHour = evt.EndDateTime.hour();
             
             // Business hours: 8 AM to 6 PM
-            if (startHour < 8 || startHour >= 18 || endHour > 18) {
+            Boolean endsAfterClose = endHour > 18 || (endHour == 18 && evt.EndDateTime.minute() > 0);
+            if (startHour < 8 || startHour >= 18 || endsAfterClose) {
                 evt.addError('🕐 Events should be scheduled during business hours (8:00 AM - 6:00 PM). For after-hours meetings, please get manager approval.');
             }
         }
