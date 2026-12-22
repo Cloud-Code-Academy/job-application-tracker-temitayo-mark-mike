@@ -37,7 +37,7 @@ public inherited sharing class JobApplicationCleanupBatch implements Database.Ba
      * @description Default constructor for full cleanup
      */
     public JobApplicationCleanupBatch() {
-        this(CleanupType.FULL_CLEANUP, 365, true);
+        this(JobApplicationCleanupBatch.CleanupType.FULL_CLEANUP, 365, true);
     }
     
     /**
@@ -109,7 +109,7 @@ public inherited sharing class JobApplicationCleanupBatch implements Database.Ba
         }
         
         // Chain next cleanup type if doing full cleanup
-        if (cleanupType == CleanupType.FULL_CLEANUP) {
+        if (cleanupType == JobApplicationCleanupBatch.CleanupType.FULL_CLEANUP) {
             scheduleNextCleanupPhase();
         }
     }
@@ -352,7 +352,7 @@ public inherited sharing class JobApplicationCleanupBatch implements Database.Ba
         
         try {
             JobApplicationCleanupScheduler scheduler = new JobApplicationCleanupScheduler(
-                CleanupType.ARCHIVE_OLD, daysOld, true
+                JobApplicationCleanupBatch.CleanupType.ARCHIVE_OLD, daysOld, true
             );
             System.schedule('Job App Cleanup - Archive Phase', cronExpression, scheduler);
             
