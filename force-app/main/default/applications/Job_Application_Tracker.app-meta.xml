@@ -12,15 +12,12 @@
     <isNavTabPersistenceDisabled>false</isNavTabPersistenceDisabled>
     <label>Job Application Tracker</label>
     <navType>Standard</navType>
-    <tabs>Home</tabs>
+    <tabs>Job_Tracker_Home</tabs>
     <tabs>Job_Application__c</tabs>
-    <tabs>Contact</tabs>
-    <tabs>Account</tabs>
-    <tabs>Task</tabs>
-    <tabs>Event</tabs>
-    <tabs>Calendar</tabs>
-    <tabs>Reports</tabs>
-    <tabs>Dashboards</tabs>
+    <tabs>Job_Application_Analytics</tabs>
+    <tabs>Salary_Calculator</tabs>
+    <tabs>Interview_Calendar</tabs>
+    <tabs>Documentation</tabs>
     <uiType>Lightning</uiType>
     <utilityBar>Job_Application_Tracker_UtilityBar</utilityBar>
 </CustomApplication>

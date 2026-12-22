@@ -4,11 +4,12 @@
     <columns>NAME</columns>
     <columns>Company_Name__c</columns>
     <columns>Position_Title__c</columns>
-    <columns>Application_Date__c</columns>
     <columns>Follow_Up_Date__c</columns>
+    <columns>Application_Date__c</columns>
     <columns>Salary__c</columns>
     <columns>Location__c</columns>
     <columns>Rating__c</columns>
+    <columns>Notes__c</columns>
     <columns>LAST_UPDATE</columns>
     <filterScope>Everything</filterScope>
     <filters>
