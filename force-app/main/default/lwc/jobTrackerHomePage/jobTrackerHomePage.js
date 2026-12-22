@@ -1,11 +1,19 @@
 import { LightningElement, wire } from 'lwc';
 import { NavigationMixin } from 'lightning/navigation';
+import { refreshApex } from '@salesforce/apex';
 import getApplicationAnalytics from '@salesforce/apex/ApplicationAnalyticsService.getApplicationAnalytics';
-import getExecutiveKPIs from '@salesforce/apex/ExecutiveReportingService.getExecutiveKPIs';
-import Id from '@salesforce/user/Id';
+import getActionItems from '@salesforce/apex/ApplicationAnalyticsService.getActionItems';
+import {
+    statusColor, statusBadgeClass, relativeDay, daysFromToday, formatCurrency, roundRate, reduceError
+} from 'c/jobTrackerUtils';
+
+const ACTION_TYPES = {
+    followUp: { icon: 'utility:call', label: 'Follow up' },
+    interview: { icon: 'utility:event', label: 'Interview' },
+    stale: { icon: 'utility:clock', label: 'No response yet' }
+};
 
 export default class JobTrackerHomePage extends NavigationMixin(LightningElement) {
-    userId = Id;
     isLoading = true;
     hasError = false;
     errorMessage = '';
@@ -21,11 +29,10 @@ export default class JobTrackerHomePage extends NavigationMixin(LightningElement
     maxSalary = 0;
     statusBreakdown = [];
     recentActivity = [];
-    pipeline = [];
-
-    // KPI data
-    kpiData = {};
-    hasKpiData = false;
+    actionItems = [];
+    actionItemsError = false;
+    _wiredAnalytics;
+    _wiredActions;
 
     // Animation counters
     _animatedTotal = 0;
@@ -71,13 +78,13 @@ export default class JobTrackerHomePage extends NavigationMixin(LightningElement
 
     connectedCallback() {
         this.updateGreeting();
+        // eslint-disable-next-line @lwc/lwc/no-async-operation
         this._timeInterval = setInterval(() => this.updateGreeting(), 60000);
     }
 
     disconnectedCallback() {
-        if (this._timeInterval) {
-            clearInterval(this._timeInterval);
-        }
+        clearInterval(this._timeInterval);
+        clearInterval(this._counterInterval);
     }
 
     updateGreeting() {
@@ -100,84 +107,91 @@ export default class JobTrackerHomePage extends NavigationMixin(LightningElement
 
     @wire(getApplicationAnalytics)
     wiredAnalytics(result) {
+        this._wiredAnalytics = result;
         if (result.data) {
             this.totalApplications = result.data.totalApplications || 0;
             this.activeApplications = result.data.activeApplications || 0;
-            this.interviewRate = result.data.interviewRate || 0;
-            this.successRate = result.data.successRate || 0;
+            this.interviewRate = roundRate(result.data.interviewRate);
+            this.successRate = roundRate(result.data.successRate);
             this.averageSalary = result.data.averageSalary || 0;
             this.maxSalary = result.data.maxSalary || 0;
             this.statusBreakdown = this.processStatusBreakdown(result.data.statusBreakdown || []);
             this.recentActivity = this.processRecentActivity(result.data.recentActivity || []);
-            this.pipeline = result.data.pipeline || [];
             this.isLoading = false;
             this.hasError = false;
             this.animateCounters();
         } else if (result.error) {
             this.isLoading = false;
             this.hasError = true;
-            this.errorMessage = result.error.body?.message || 'Unable to load analytics data';
+            this.errorMessage = reduceError(result.error, 'Unable to load analytics data');
         }
     }
 
-    @wire(getExecutiveKPIs)
-    wiredKPIs(result) {
+    @wire(getActionItems)
+    wiredActionItems(result) {
+        this._wiredActions = result;
         if (result.data) {
-            this.kpiData = result.data;
-            this.hasKpiData = true;
+            this.actionItemsError = false;
+            this.actionItems = result.data.map((item, index) => {
+                const type = ACTION_TYPES[item.type] || ACTION_TYPES.followUp;
+                const when = item.type === 'stale'
+                    ? `Applied ${relativeDay(item.dueDate).toLowerCase()}`
+                    : this.describeDue(item);
+                return {
+                    ...item,
+                    key: `${item.type}-${item.id}-${index}`,
+                    icon: type.icon,
+                    when,
+                    label: type.label,
+                    cssClass: `action-item action-${item.isOverdue ? 'overdue' : item.type}`
+                };
+            });
+        } else if (result.error) {
+            this.actionItemsError = true;
         }
+    }
+
+    describeDue(item) {
+        if (!item.isOverdue) return relativeDay(item.dueDate);
+        const days = Math.abs(daysFromToday(item.dueDate));
+        return `Overdue by ${days} day${days === 1 ? '' : 's'}`;
     }
 
     processStatusBreakdown(breakdown) {
-        const colors = {
-            'Saved': '#94a3b8',
-            'Applied': '#3b82f6',
-            'Applying': '#60a5fa',
-            'Interviewing': '#f59e0b',
-            'Negotiating': '#8b5cf6',
-            'Accepted': '#10b981',
-            'Rejected': '#ef4444',
-            'Closed': '#6b7280',
-            'Withdrawn': '#6b7280'
-        };
         const total = breakdown.reduce((sum, item) => sum + (item.count || 0), 0);
-        return breakdown.map(item => {
-            const status = item.label || item.status || 'Unknown';
+        return breakdown.map((item) => {
+            const color = statusColor(item.label);
+            const share = total > 0 ? (item.count / total) * 100 : 0;
             return {
-                ...item,
-                status: status,
-                color: colors[status] || '#64748b',
-                percentage: total > 0 ? Math.round((item.count / total) * 100) : 0,
-                barStyle: `width: ${total > 0 ? (item.count / total) * 100 : 0}%; background-color: ${colors[status] || '#64748b'};`
+                status: item.label,
+                count: item.count,
+                percentage: Math.round(share),
+                dotStyle: `background-color: ${color};`,
+                barStyle: `width: ${share}%; background-color: ${color};`
             };
         });
     }
 
     processRecentActivity(activity) {
-        return activity.slice(0, 5).map((item, index) => ({
-            ...item,
-            key: `activity-${index}`,
-            company: item.title || item.company || '',
-            position: item.subtitle || item.position || '',
-            timeAgo: this.getTimeAgo(item.lastModified || item.date),
-            statusClass: `status-badge status-${(item.status || 'saved').toLowerCase()}`
+        return activity.slice(0, 5).map((item) => ({
+            id: item.id,
+            company: item.title,
+            position: item.subtitle,
+            status: item.status,
+            timeAgo: relativeDay(item.lastModified),
+            statusClass: statusBadgeClass(item.status)
         }));
     }
 
-    getTimeAgo(dateStr) {
-        if (!dateStr) return '';
-        const date = new Date(dateStr);
-        const now = new Date();
-        const diffMs = now - date;
-        const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-        if (diffDays === 0) return 'Today';
-        if (diffDays === 1) return 'Yesterday';
-        if (diffDays < 7) return `${diffDays} days ago`;
-        if (diffDays < 30) return `${Math.floor(diffDays / 7)} weeks ago`;
-        return `${Math.floor(diffDays / 30)} months ago`;
-    }
-
     animateCounters() {
+        clearInterval(this._counterInterval);
+        if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+            this._animatedTotal = this.totalApplications;
+            this._animatedActive = this.activeApplications;
+            this._animatedInterview = this.interviewRate;
+            this._animatedSuccess = this.successRate;
+            return;
+        }
         const duration = 1200;
         const steps = 40;
         const interval = duration / steps;
@@ -190,7 +204,8 @@ export default class JobTrackerHomePage extends NavigationMixin(LightningElement
             success: this.successRate
         };
 
-        const timer = setInterval(() => {
+        // eslint-disable-next-line @lwc/lwc/no-async-operation
+        this._counterInterval = setInterval(() => {
             step++;
             const progress = this.easeOutCubic(step / steps);
 
@@ -200,7 +215,7 @@ export default class JobTrackerHomePage extends NavigationMixin(LightningElement
             this._animatedSuccess = Math.round(targets.success * progress * 10) / 10;
 
             if (step >= steps) {
-                clearInterval(timer);
+                clearInterval(this._counterInterval);
                 this._animatedTotal = targets.total;
                 this._animatedActive = targets.active;
                 this._animatedInterview = targets.interview;
@@ -231,15 +246,11 @@ export default class JobTrackerHomePage extends NavigationMixin(LightningElement
     }
 
     get formattedAvgSalary() {
-        return this.averageSalary > 0
-            ? `$${Math.round(this.averageSalary).toLocaleString()}`
-            : '$—';
+        return this.averageSalary > 0 ? formatCurrency(this.averageSalary) : '—';
     }
 
     get formattedMaxSalary() {
-        return this.maxSalary > 0
-            ? `$${Math.round(this.maxSalary).toLocaleString()}`
-            : '$—';
+        return this.maxSalary > 0 ? formatCurrency(this.maxSalary) : '—';
     }
 
     get hasStatusBreakdown() {
@@ -250,8 +261,12 @@ export default class JobTrackerHomePage extends NavigationMixin(LightningElement
         return this.recentActivity.length > 0;
     }
 
-    get hasPipeline() {
-        return this.pipeline.length > 0;
+    get hasActionItems() {
+        return this.actionItems.length > 0;
+    }
+
+    get actionItemCount() {
+        return this.actionItems.length;
     }
 
     get interviewRateCircleStyle() {
@@ -287,11 +302,15 @@ export default class JobTrackerHomePage extends NavigationMixin(LightningElement
         }
     }
 
-    handleKeyAction(event) {
-        if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault();
-            this.handleQuickAction(event);
-        }
+    handleOpenRecord(event) {
+        this[NavigationMixin.Navigate]({
+            type: 'standard__recordPage',
+            attributes: {
+                recordId: event.currentTarget.dataset.id,
+                objectApiName: 'Job_Application__c',
+                actionName: 'view'
+            }
+        });
     }
 
     createNewApplication() {
@@ -323,8 +342,16 @@ export default class JobTrackerHomePage extends NavigationMixin(LightningElement
         });
     }
 
-    handleRetry() {
+    async handleRetry() {
         this.isLoading = true;
         this.hasError = false;
+        try {
+            await Promise.all([refreshApex(this._wiredAnalytics), refreshApex(this._wiredActions)]);
+        } catch (error) {
+            this.hasError = true;
+            this.errorMessage = reduceError(error, 'Unable to load analytics data');
+        } finally {
+            this.isLoading = false;
+        }
     }
 }

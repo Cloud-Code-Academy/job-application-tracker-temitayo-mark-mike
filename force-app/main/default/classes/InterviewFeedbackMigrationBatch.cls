@@ -14,17 +14,12 @@ public inherited sharing class InterviewFeedbackMigrationBatch implements Databa
      * @description Query all Job Applications with interview data to migrate
      */
     public Database.QueryLocator start(Database.BatchableContext bc) {
-        return Database.getQueryLocator([
-            SELECT Id, Name, Interview_Notes__c, Interview_Date__c, 
-                   Status__c, Company__c, Position_Title__c
-            FROM Job_Application__c 
-            WHERE Interview_Notes__c != null
-            AND Id NOT IN (
-                SELECT Job_Application__c 
-                FROM Interview_Feedback__c 
-                WHERE Job_Application__c != null
-            )
-        ]);
+        // Without the legacy fields there is nothing to migrate, so return an empty scope
+        String legacyFilter = InterviewFeedbackDataMigration.hasLegacyFields() ? '' : 'Id = null AND ';
+        return Database.getQueryLocator(
+            'SELECT Id FROM Job_Application__c WHERE ' + legacyFilter +
+            'Id NOT IN (SELECT Job_Application__c FROM Interview_Feedback__c)'
+        );
     }
     
     /**

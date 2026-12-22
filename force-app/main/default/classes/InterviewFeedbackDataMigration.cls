@@ -5,6 +5,17 @@
  */
 public inherited sharing class InterviewFeedbackDataMigration {
     
+    public static final String NOTES_FIELD = 'Interview_Notes__c';
+    public static final String DATE_FIELD = 'Interview_Date__c';
+    
+    /**
+     * @description Whether this org has the legacy interview fields the migration reads
+     */
+    public static Boolean hasLegacyFields() {
+        Map<String, Schema.SObjectField> fields = Schema.SObjectType.Job_Application__c.fields.getMap();
+        return fields.containsKey(NOTES_FIELD) && fields.containsKey(DATE_FIELD);
+    }
+    
     /**
      * @description Migrates existing interview notes from Job Applications to structured feedback records
      * @param jobApplicationIds List of Job Application IDs to migrate
@@ -14,20 +25,25 @@ public inherited sharing class InterviewFeedbackDataMigration {
         MigrationResult result = new MigrationResult();
         
         try {
+            // The legacy fields only exist in orgs upgraded from an older data model
+            if (!hasLegacyFields()) {
+                result.errors.add('Nothing to migrate: ' + NOTES_FIELD + ' and ' + DATE_FIELD + ' do not exist in this org');
+                return result;
+            }
+            
             // Query existing Job Applications with interview data
-            List<Job_Application__c> jobApps = [
-                SELECT Id, Name, Interview_Notes__c, Interview_Date__c, 
-                       Status__c, Company__c, Position_Title__c
-                FROM Job_Application__c 
-                WHERE Id IN :jobApplicationIds 
-                AND Interview_Notes__c != null
-                LIMIT 200
-            ];
+            List<Job_Application__c> jobApps = Database.query(
+                'SELECT Id, Name, Status__c, ' + NOTES_FIELD + ', ' + DATE_FIELD +
+                ' FROM Job_Application__c WHERE Id IN :jobApplicationIds LIMIT 200'
+            );
             
             List<Interview_Feedback__c> feedbackRecords = new List<Interview_Feedback__c>();
             List<Competency_Rating__c> competencyRatings = new List<Competency_Rating__c>();
             
             for (Job_Application__c jobApp : jobApps) {
+                if (String.isBlank((String) jobApp.get(NOTES_FIELD))) {
+                    continue;
+                }
                 try {
                     // Parse existing interview notes and create structured feedback
                     Interview_Feedback__c feedback = createFeedbackFromNotes(jobApp);
@@ -84,18 +100,23 @@ public inherited sharing class InterviewFeedbackDataMigration {
         feedback.Job_Application__c = jobApp.Id;
         feedback.Interview_Round__c = 'Round 1';
         feedback.Interview_Type__c = 'General';
-        feedback.Interview_Date__c = jobApp.Interview_Date__c != null ? 
-            jobApp.Interview_Date__c : System.now();
+        Object legacyDate = jobApp.get(DATE_FIELD);
+        if (legacyDate instanceof Datetime) {
+            feedback.Interview_Date__c = (Datetime) legacyDate;
+        } else {
+            feedback.Interview_Date__c = System.now();
+        }
+        String legacyNotes = (String) jobApp.get(NOTES_FIELD);
         feedback.Duration_Minutes__c = 60; // Default duration
-        feedback.Detailed_Feedback__c = jobApp.Interview_Notes__c;
+        feedback.Detailed_Feedback__c = legacyNotes;
         feedback.Feedback_Source__c = 'Self';
         feedback.Feedback_Status__c = 'Submitted';
         
         // Parse notes for ratings (basic keyword analysis)
-        feedback.Overall_Rating__c = parseRatingFromNotes(jobApp.Interview_Notes__c, 'overall');
-        feedback.Technical_Rating__c = parseRatingFromNotes(jobApp.Interview_Notes__c, 'technical');
-        feedback.Communication_Rating__c = parseRatingFromNotes(jobApp.Interview_Notes__c, 'communication');
-        feedback.Cultural_Fit_Rating__c = parseRatingFromNotes(jobApp.Interview_Notes__c, 'culture');
+        feedback.Overall_Rating__c = parseRatingFromNotes(legacyNotes, 'overall');
+        feedback.Technical_Rating__c = parseRatingFromNotes(legacyNotes, 'technical');
+        feedback.Communication_Rating__c = parseRatingFromNotes(legacyNotes, 'communication');
+        feedback.Cultural_Fit_Rating__c = parseRatingFromNotes(legacyNotes, 'culture');
         
         // Set recommendation based on job application status
         if (jobApp.Status__c == 'Offer Received' || jobApp.Status__c == 'Accepted') {

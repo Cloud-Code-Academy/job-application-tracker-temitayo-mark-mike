@@ -42,7 +42,7 @@ export default class DocumentationViewer extends LightningElement {
                 },
                 {
                     heading: 'Data Model',
-                    text: '**Job_Application__c** — The core object with 29 fields: company details, application tracking, salary and tax calculations, market analysis, interview metrics, and notes. Supports validation rules, triggers, and multiple list views.\n\n**Interview_Feedback__c** — Feedback collection with competency ratings, linked to job applications via lookup.\n\n**Competency_Rating__c** — Individual skill ratings linked to feedback records.\n\n**Feedback_Template__c** — Configurable feedback form templates for standardized evaluations.\n\n**Feedback_Share__c** — Token-based feedback sharing with mentors or external reviewers.\n\n**Tax_Configuration__mdt** — Custom Metadata Type storing 2025 federal tax brackets, Social Security rate (6.2%), wage base ($176,100), and Medicare rate (1.45%). Admins update rates in Setup with zero code changes.\n\n**Job_Application_Event__e** — Platform Event fired on status changes, enabling real-time cross-feature notifications. Includes failed event tracking with replay ID support.'
+                    text: '**Job_Application__c** — The core object with 29 fields: company details, application tracking, salary and tax calculations, market analysis, interview metrics, and notes. Supports validation rules, triggers, and multiple list views.\n\n**Interview_Feedback__c** — Feedback collection with competency ratings, linked to job applications via lookup.\n\n**Competency_Rating__c** — Individual skill ratings linked to feedback records.\n\n**Feedback_Template__c** — Configurable feedback form templates for standardized evaluations.\n\n**Feedback_Share__c** — Token-based feedback sharing with mentors or external reviewers.\n\n**Tax_Configuration__mdt** — Custom Metadata Type storing 2025 federal tax brackets, Social Security rate (6.2%), wage base ($184,500), and Medicare rate (1.45%). Admins update rates in Setup with zero code changes.\n\n**Job_Application_Event__e** — Platform Event fired on status changes, enabling real-time cross-feature notifications. Includes failed event tracking with replay ID support.'
                 },
                 {
                     heading: 'Security Architecture',
@@ -61,7 +61,7 @@ export default class DocumentationViewer extends LightningElement {
                 },
                 {
                     heading: 'Job Application — Salary & Tax Fields',
-                    text: 'These fields are populated when you use the Salary Calculator and save to the record:\n\n• **Federal_Tax__c** (Currency) — Calculated federal income tax using progressive brackets\n• **Social_Security_Tax__c** (Currency) — 6.2% of salary up to the wage base ($176,100)\n• **Medicare_Tax__c** (Currency) — 1.45% of total wages\n• **Take_Home_Pay_Yearly__c** (Currency) — Annual net pay after all taxes\n• **Take_Home_Pay_Monthly__c** (Currency) — Monthly net pay (yearly / 12)'
+                    text: 'These fields are populated when you use the Salary Calculator and save to the record:\n\n• **Federal_Tax__c** (Currency) — Calculated federal income tax using progressive brackets\n• **Social_Security_Tax__c** (Currency) — 6.2% of salary up to the wage base ($184,500)\n• **Medicare_Tax__c** (Currency) — 1.45% of total wages\n• **Take_Home_Pay_Yearly__c** (Currency) — Annual net pay after all taxes\n• **Take_Home_Pay_Monthly__c** (Currency) — Monthly net pay (yearly / 12)'
                 },
                 {
                     heading: 'Job Application — Market & Interview Fields',
@@ -107,7 +107,7 @@ export default class DocumentationViewer extends LightningElement {
                 },
                 {
                     heading: 'Tax Components Explained',
-                    text: '**Federal Income Tax** — Uses progressive (marginal) brackets. Only the income within each bracket is taxed at that rate. The 2025 brackets are:\n• 10% on income up to $11,925\n• 12% on $11,925 – $48,475\n• 22% on $48,475 – $103,350\n• 24% on $103,350 – $197,300\n• 32% on $197,300 – $250,525\n• 35% on $250,525 – $626,350\n• 37% on income above $626,350\n\nA $15,000 standard deduction is applied before calculating federal tax.\n\n**Social Security Tax** — Flat 6.2% on wages up to the wage base of $176,100. Income above this amount is not subject to Social Security tax.\n\n**Medicare Tax** — Flat 1.45% on all wages with no cap.'
+                    text: '**Federal Income Tax** — Uses progressive (marginal) brackets. Only the income within each bracket is taxed at that rate. The 2026 brackets are:\n• 10% on income up to $12,400\n• 12% on $12,400 – $50,400\n• 22% on $50,400 – $105,700\n• 24% on $105,700 – $201,775\n• 32% on $201,775 – $256,225\n• 35% on $256,225 – $640,600\n• 37% on income above $640,600\n\nA $16,100 standard deduction is applied before calculating federal tax.\n\n**Social Security Tax** — Flat 6.2% on wages up to the wage base of $184,500. Income above this amount is not subject to Social Security tax.\n\n**Medicare Tax** — Flat 1.45% on all wages with no cap.'
                 },
                 {
                     heading: 'Results Breakdown',
@@ -115,7 +115,11 @@ export default class DocumentationViewer extends LightningElement {
                 },
                 {
                     heading: 'Updating Tax Rates (Admin Guide)',
-                    text: 'Tax rates are managed via Custom Metadata — no code deployment needed:\n\n1. Navigate to **Setup → Custom Metadata Types**\n2. Find **Tax Configuration** and click **Manage Records**\n3. Edit the active record (e.g., "Tax Year 2025") or create a new one\n4. Update bracket thresholds, rates, standard deduction, SS rate, and wage base\n5. Set **Is_Active__c** = true on the new config, false on the old one\n6. Changes take effect immediately — the LWC re-reads config on next page load\n\nThe JavaScript fallback constants in `salaryCalculator.js` serve as a safety net if the Apex wire call fails. They should be kept in sync with the latest CMDT record.'
+                    text: 'Tax rates are managed via Custom Metadata — no code deployment needed:\n\n1. Navigate to **Setup → Custom Metadata Types**\n2. Find **Tax Configuration** and click **Manage Records**\n3. Edit the active record (e.g., "Tax Year 2026") or create a new one\n4. Update bracket thresholds, rates, standard deduction, SS rate, and wage base\n5. Set **Is_Active__c** = true on the new config, false on the old one\n6. Changes take effect immediately — the LWC re-reads config on next page load\n\nThe JavaScript fallback constants in `salaryCalculator.js` serve as a safety net if the Apex wire call fails. They should be kept in sync with the latest CMDT record.'
+                },
+                {
+                    heading: 'Comparing Offers',
+                    text: 'Enter a salary, give the offer a name, and choose "Add to Comparison". Up to four offers are listed side by side with yearly and monthly take-home pay, and the highest is highlighted. The comparison is for the current visit only and is not saved.'
                 },
                 {
                     heading: 'Save to Record',
@@ -268,12 +272,30 @@ export default class DocumentationViewer extends LightningElement {
         }));
     }
 
+    searchTerm = '';
+
+    handleSearch(event) {
+        this.searchTerm = event.target.value || '';
+        const matches = this.navItems;
+        if (matches.length > 0 && !matches.some((item) => item.isActive)) {
+            this.activeSectionId = matches[0].id;
+        }
+    }
+
+    get hasNoMatches() {
+        return this.navItems.length === 0;
+    }
+
     get activeContent() {
         return this.activeSections.find(s => s.isActive);
     }
 
     get navItems() {
-        return this.activeSections;
+        const term = this.searchTerm.trim().toLowerCase();
+        return this.activeSections.filter((section) =>
+            !term || [section.title, ...section.content.flatMap((block) => [block.heading, block.text])]
+                .some((text) => text.toLowerCase().includes(term))
+        );
     }
 
     handleNavClick(event) {

@@ -77,6 +77,26 @@
 
             <!-- Results -->
             <template if:false={calculationError}>
+                <!-- Where the money goes -->
+                <template if:true={hasPaySegments}>
+                    <div class="section-card">
+                        <h2 class="section-title">Where Your Salary Goes</h2>
+                        <div class="pay-bar" aria-hidden="true">
+                            <template for:each={paySegments} for:item="segment">
+                                <div key={segment.key} class={segment.barClass} style={segment.style} title={segment.text}></div>
+                            </template>
+                        </div>
+                        <ul class="pay-legend">
+                            <template for:each={paySegments} for:item="segment">
+                                <li key={segment.key}>
+                                    <span class={segment.dotClass}></span>
+                                    {segment.label} <strong>{segment.share}</strong>
+                                </li>
+                            </template>
+                        </ul>
+                    </div>
+                </template>
+
                 <!-- Tax Breakdown -->
                 <div class="section-card">
                     <h2 class="section-title">
@@ -86,7 +106,7 @@
                     <div class="tax-grid">
                         <div class="tax-card tax-federal">
                             <div class="tax-icon-wrap">
-                                <lightning-icon icon-name="custom:custom17" size="small"></lightning-icon>
+                                <lightning-icon icon-name="utility:company" size="small"></lightning-icon>
                             </div>
                             <div class="tax-info">
                                 <span class="tax-label">Federal Tax</span>
@@ -96,7 +116,7 @@
                         </div>
                         <div class="tax-card tax-ss">
                             <div class="tax-icon-wrap">
-                                <lightning-icon icon-name="standard:people" size="small"></lightning-icon>
+                                <lightning-icon icon-name="utility:people" size="small"></lightning-icon>
                             </div>
                             <div class="tax-info">
                                 <span class="tax-label">Social Security</span>
@@ -106,7 +126,7 @@
                         </div>
                         <div class="tax-card tax-medicare">
                             <div class="tax-icon-wrap">
-                                <lightning-icon icon-name="standard:healthcare_facility" size="small"></lightning-icon>
+                                <lightning-icon icon-name="utility:heart" size="small"></lightning-icon>
                             </div>
                             <div class="tax-info">
                                 <span class="tax-label">Medicare</span>
@@ -153,15 +173,78 @@
                     </div>
                 </div>
 
+                <!-- Offer Comparison -->
+                <div class="section-card">
+                    <h2 class="section-title">
+                        <lightning-icon icon-name="utility:side_list" size="x-small" class="section-icon"></lightning-icon>
+                        Compare Offers
+                    </h2>
+                    <div class="offer-form">
+                        <lightning-input
+                            type="text"
+                            label="Offer name"
+                            value={offerName}
+                            placeholder="e.g. Acme Corp"
+                            max-length="60"
+                            onchange={handleOfferNameChange}
+                            class="offer-name">
+                        </lightning-input>
+                        <lightning-button
+                            variant="brand-outline"
+                            label="Add to Comparison"
+                            icon-name="utility:add"
+                            onclick={handleAddOffer}
+                            disabled={isAddOfferDisabled}>
+                        </lightning-button>
+                    </div>
+                    <p class="offer-hint">{offerHint}</p>
+                    <template if:true={hasOffers}>
+                        <div class="offer-table-wrap" tabindex="0" role="group" aria-label="Offer comparison, scrollable">
+                            <table class="offer-table">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Offer</th>
+                                        <th scope="col">Salary</th>
+                                        <th scope="col">Take-home / year</th>
+                                        <th scope="col">Take-home / month</th>
+                                        <th scope="col">Difference</th>
+                                        <th scope="col"><span class="slds-assistive-text">Actions</span></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <template for:each={comparedOffers} for:item="offer">
+                                        <tr key={offer.id} class={offer.cssClass}>
+                                            <th scope="row">{offer.name}</th>
+                                            <td>{offer.salary}</td>
+                                            <td>{offer.yearly}</td>
+                                            <td>{offer.monthly}</td>
+                                            <td class="offer-difference">{offer.difference}</td>
+                                            <td>
+                                                <lightning-button-icon
+                                                    icon-name="utility:delete"
+                                                    variant="bare"
+                                                    alternative-text={offer.removeLabel}
+                                                    data-id={offer.id}
+                                                    onclick={handleRemoveOffer}>
+                                                </lightning-button-icon>
+                                            </td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </div>
+                    </template>
+                </div>
+
                 <!-- Config Source -->
                 <div class="config-info">
                     <template if:true={isClientSideCalculation}>
                         <lightning-icon icon-name="utility:sparkle" size="xx-small"></lightning-icon>
-                        Real-time estimate using {taxConfigSource} tax rates
+                        Real-time estimate using {taxRateLabel}
                     </template>
                     <template if:false={isClientSideCalculation}>
                         <lightning-icon icon-name="utility:check" size="xx-small"></lightning-icon>
-                        Server-side calculation using {taxConfigSource} tax rates
+                        Server-side calculation using {taxRateLabel}
                     </template>
                 </div>
             </template>

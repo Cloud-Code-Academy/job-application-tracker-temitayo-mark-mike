@@ -1,9 +1,11 @@
 import { LightningElement, api, wire } from 'lwc';
 import { getRecord } from 'lightning/uiRecordApi';
 import { ShowToastEvent } from 'lightning/platformShowToastEvent';
+import { NavigationMixin } from 'lightning/navigation';
 import { refreshApex } from '@salesforce/apex';
 import getJobApplicationStats from '@salesforce/apex/ApplicationAnalyticsService.getJobApplicationStats';
 import getRecentApplications from '@salesforce/apex/ApplicationAnalyticsService.getRecentApplications';
+import { formatDate } from 'c/jobTrackerUtils';
 
 // Job Application fields for the current record
 import COMPANY_NAME_FIELD from '@salesforce/schema/Job_Application__c.Company_Name__c';
@@ -20,7 +22,7 @@ const CURRENT_RECORD_FIELDS = [
     APPLICATION_DATE_FIELD
 ];
 
-export default class JobApplicationDashboard extends LightningElement {
+export default class JobApplicationDashboard extends NavigationMixin(LightningElement) {
     @api recordId; // Current Job Application record ID
     
     // Component state
@@ -31,6 +33,8 @@ export default class JobApplicationDashboard extends LightningElement {
     recentApplications = [];
     selectedTimeframe = '30';
     showDetailedView = false;
+    _wiredStats;
+    _wiredRecent;
 
     // Timeframe options for filtering
     timeframeOptions = [
@@ -73,7 +77,9 @@ export default class JobApplicationDashboard extends LightningElement {
 
     // Wire to get dashboard statistics
     @wire(getJobApplicationStats, { timeframeDays: '$selectedTimeframe' })
-    wiredStats({ error, data }) {
+    wiredStats(result) {
+        this._wiredStats = result;
+        const { error, data } = result;
         if (data) {
             this.dashboardStats = data;
             this.error = null;
@@ -88,7 +94,9 @@ export default class JobApplicationDashboard extends LightningElement {
 
     // Wire to get recent applications
     @wire(getRecentApplications, { limitCount: 5 })
-    wiredRecentApplications({ error, data }) {
+    wiredRecentApplications(result) {
+        this._wiredRecent = result;
+        const { error, data } = result;
         if (data) {
             this.recentApplications = data.map(app => ({
                 id: app.Id,
@@ -138,6 +146,7 @@ export default class JobApplicationDashboard extends LightningElement {
             status,
             count,
             percentage: this.totalApplications > 0 ? Math.round((count / this.totalApplications) * 100) : 0,
+            progressStyle: `width: ${this.totalApplications > 0 ? (count / this.totalApplications) * 100 : 0}%`,
             cssClass: this.getStatusClass(status)
         }));
     }
@@ -171,6 +180,18 @@ export default class JobApplicationDashboard extends LightningElement {
         return this.dashboardStats && this.totalApplications > 0;
     }
 
+    get showNoData() {
+        return !this.isLoading && !this.error && !this.hasData;
+    }
+
+    get viewToggleLabel() {
+        return this.showDetailedView ? 'Simple View' : 'Detailed View';
+    }
+
+    get viewToggleIcon() {
+        return this.showDetailedView ? 'utility:collapse_all' : 'utility:expand_all';
+    }
+
     get noDataMessage() {
         return this.selectedTimeframe === 'all' 
             ? 'No job applications found. Start by creating your first application!'
@@ -191,13 +212,13 @@ export default class JobApplicationDashboard extends LightningElement {
         this.isLoading = true;
         
         // Refresh all wired data
-        return refreshApex(this.wiredStats)
-            .then(() => refreshApex(this.wiredRecentApplications))
+        return refreshApex(this._wiredStats)
+            .then(() => refreshApex(this._wiredRecent))
             .then(() => {
                 this.showToast('Success', 'Dashboard data refreshed', 'success');
                 this.isLoading = false;
             })
-            .catch(error => {
+            .catch(() => {
                 this.showToast('Error', 'Failed to refresh data', 'error');
                 this.isLoading = false;
             });
@@ -206,17 +227,21 @@ export default class JobApplicationDashboard extends LightningElement {
     handleApplicationClick(event) {
         const applicationId = event.currentTarget.dataset.id;
         
-        // Navigate to the selected application record
-        this.dispatchEvent(new CustomEvent('navigate', {
-            detail: {
-                type: 'standard__recordPage',
-                attributes: {
-                    recordId: applicationId,
-                    objectApiName: 'Job_Application__c',
-                    actionName: 'view'
-                }
+        this[NavigationMixin.Navigate]({
+            type: 'standard__recordPage',
+            attributes: {
+                recordId: applicationId,
+                objectApiName: 'Job_Application__c',
+                actionName: 'view'
             }
-        }));
+        });
+    }
+
+    handleViewAllApplications() {
+        this[NavigationMixin.Navigate]({
+            type: 'standard__objectPage',
+            attributes: { objectApiName: 'Job_Application__c', actionName: 'list' }
+        });
     }
 
     // Keyboard accessibility — Enter/Space activates clickable list items
@@ -242,12 +267,7 @@ export default class JobApplicationDashboard extends LightningElement {
     formatDate(dateValue) {
         if (!dateValue) return 'Not specified';
         
-        const date = new Date(dateValue);
-        return date.toLocaleDateString('en-US', {
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric'
-        });
+        return formatDate(dateValue, { year: 'numeric', month: 'short', day: 'numeric' });
     }
 
     getStatusClass(status) {
@@ -262,18 +282,7 @@ export default class JobApplicationDashboard extends LightningElement {
         }));
     }
 
-    // Lifecycle methods
-    connectedCallback() {
-        // Component initialization
-        this.isLoading = true;
-    }
-
-    disconnectedCallback() {
-        // Cleanup if needed
-    }
-
-    errorCallback(error, stack) {
-        console.error('Component error:', error, stack);
+    errorCallback() {
         this.showToast('Component Error', 'An unexpected error occurred', 'error');
     }
 }

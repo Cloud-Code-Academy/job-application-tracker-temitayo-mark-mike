@@ -14,16 +14,28 @@
         <div class="docs-body">
             <!-- Sidebar Navigation -->
             <nav class="docs-nav" aria-label="Documentation sections">
+                <div class="nav-search">
+                    <lightning-input
+                        type="search"
+                        label="Search documentation"
+                        variant="label-hidden"
+                        placeholder="Search docs"
+                        value={searchTerm}
+                        onchange={handleSearch}>
+                    </lightning-input>
+                </div>
                 <template for:each={navItems} for:item="item">
-                    <div key={item.id}
-                         class={item.navClass}
-                         data-id={item.id}
-                         onclick={handleNavClick}
-                         role="button"
-                         tabindex="0">
+                    <button key={item.id}
+                            type="button"
+                            class={item.navClass}
+                            data-id={item.id}
+                            onclick={handleNavClick}>
                         <lightning-icon icon-name={item.icon} size="xx-small"></lightning-icon>
                         <span>{item.title}</span>
-                    </div>
+                    </button>
+                </template>
+                <template if:true={hasNoMatches}>
+                    <p class="nav-empty">No matching sections</p>
                 </template>
             </nav>
 

@@ -18,6 +18,7 @@ public inherited sharing class InterviewCalendarService {
             FROM Event
             WHERE StartDateTime >= :Datetime.now()
               AND OwnerId = :UserInfo.getUserId()
+              AND (What.Type = 'Job_Application__c' OR Subject LIKE '%interview%')
             ORDER BY StartDateTime ASC
             LIMIT 50
         ];
@@ -43,6 +44,7 @@ public inherited sharing class InterviewCalendarService {
             WHERE StartDateTime < :Datetime.now()
               AND StartDateTime >= :Datetime.now().addDays(-30)
               AND OwnerId = :UserInfo.getUserId()
+              AND (What.Type = 'Job_Application__c' OR Subject LIKE '%interview%')
             ORDER BY StartDateTime DESC
             LIMIT 20
         ];
@@ -51,6 +53,52 @@ public inherited sharing class InterviewCalendarService {
             interviews.add(new InterviewEvent(evt));
         }
         return interviews;
+    }
+
+    /**
+     * Returns the current user's events that overlap a proposed time slot.
+     * Covers every calendar event, matching the double-booking rule in EventValidationHandler.
+     * @param startTime Proposed start
+     * @param endTime Proposed end
+     * @return Overlapping events, earliest first
+     */
+    @AuraEnabled
+    public static List<InterviewEvent> getConflicts(Datetime startTime, Datetime endTime) {
+        List<InterviewEvent> conflicts = new List<InterviewEvent>();
+        if (startTime == null || endTime == null || endTime <= startTime) {
+            return conflicts;
+        }
+
+        for (Event evt : [
+            SELECT Id, Subject, StartDateTime, EndDateTime, Location,
+                   Description, What.Name, WhatId
+            FROM Event
+            WHERE OwnerId = :UserInfo.getUserId()
+              AND StartDateTime < :endTime
+              AND EndDateTime > :startTime
+            ORDER BY StartDateTime ASC
+            LIMIT 20
+        ]) {
+            conflicts.add(new InterviewEvent(evt));
+        }
+        return conflicts;
+    }
+
+    /**
+     * Returns open applications so an interview can be linked when the scheduler
+     * is used outside a record page.
+     * @return The current user's applications that are not Closed
+     */
+    @AuraEnabled(cacheable=true)
+    public static List<Job_Application__c> getOpenApplications() {
+        return [
+            SELECT Id, Company_Name__c, Position_Title__c, Status__c
+            FROM Job_Application__c
+            WHERE OwnerId = :UserInfo.getUserId()
+              AND Status__c != 'Closed'
+            ORDER BY LastModifiedDate DESC
+            LIMIT 200
+        ];
     }
 
     /**

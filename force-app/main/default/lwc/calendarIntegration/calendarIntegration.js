@@ -1,10 +1,13 @@
 import { LightningElement, api, wire } from 'lwc';
-import { getRecord } from 'lightning/uiRecordApi';
+import { NavigationMixin } from 'lightning/navigation';
 import { ShowToastEvent } from 'lightning/platformShowToastEvent';
-import { createRecord } from 'lightning/uiRecordApi';
+import { getRecord, createRecord } from 'lightning/uiRecordApi';
 import { refreshApex } from '@salesforce/apex';
 import getUpcomingInterviews from '@salesforce/apex/InterviewCalendarService.getUpcomingInterviews';
 import getPastInterviews from '@salesforce/apex/InterviewCalendarService.getPastInterviews';
+import getConflicts from '@salesforce/apex/InterviewCalendarService.getConflicts';
+import getOpenApplications from '@salesforce/apex/InterviewCalendarService.getOpenApplications';
+import { relativeDay, reduceError } from 'c/jobTrackerUtils';
 
 // Job Application fields
 import COMPANY_NAME_FIELD from '@salesforce/schema/Job_Application__c.Company_Name__c';
@@ -26,7 +29,7 @@ const JOB_APPLICATION_FIELDS = [
     STATUS_FIELD
 ];
 
-export default class CalendarIntegration extends LightningElement {
+export default class CalendarIntegration extends NavigationMixin(LightningElement) {
     @api recordId; // Job Application record ID
     
     // Component state
@@ -41,6 +44,9 @@ export default class CalendarIntegration extends LightningElement {
     validationMessages = [];
     conflictCheckResults = [];
     jobApplicationData = null;
+    openApplications = [];
+    selectedApplicationId = '';
+    interviewsError = '';
 
     // Interview calendar data
     upcomingInterviews = [];
@@ -56,7 +62,7 @@ export default class CalendarIntegration extends LightningElement {
         if (result.data) {
             this.upcomingInterviews = result.data.map(evt => this.formatInterviewEvent(evt));
         } else if (result.error) {
-            console.error('Error loading upcoming interviews:', result.error);
+            this.interviewsError = reduceError(result.error, 'Could not load interviews');
         }
     }
 
@@ -67,8 +73,48 @@ export default class CalendarIntegration extends LightningElement {
         if (result.data) {
             this.pastInterviews = result.data.map(evt => this.formatInterviewEvent(evt));
         } else if (result.error) {
-            console.error('Error loading past interviews:', result.error);
+            this.interviewsError = reduceError(result.error, 'Could not load interviews');
         }
+    }
+
+    @wire(getOpenApplications)
+    wiredOpenApplications({ data }) {
+        if (data) {
+            this.openApplications = data;
+        }
+    }
+
+    get showApplicationPicker() {
+        return !this.recordId;
+    }
+
+    get applicationOptions() {
+        return this.openApplications.map((app) => ({
+            label: `${app.Company_Name__c} – ${app.Position_Title__c}`,
+            value: app.Id
+        }));
+    }
+
+    handleApplicationChange(event) {
+        this.selectedApplicationId = event.detail.value;
+        this.jobApplicationData = this.openApplications.find((app) => app.Id === this.selectedApplicationId) || null;
+        this.eventSubject = this.defaultSubject;
+        this.clearValidationMessages();
+    }
+
+    /** Subject for the current application and interview type, or blank with no application. */
+    get defaultSubject() {
+        if (!this.jobApplicationData) return '';
+        const type = this.interviewTypeOptions.find((option) => option.value === this.interviewType);
+        const { Position_Title__c: position, Company_Name__c: company } = this.jobApplicationData;
+        return `${type ? type.label : 'Interview'} - ${position} at ${company}`;
+    }
+
+    handleOpenRelated(event) {
+        this[NavigationMixin.Navigate]({
+            type: 'standard__recordPage',
+            attributes: { recordId: event.currentTarget.dataset.id, actionName: 'view' }
+        });
     }
 
     get hasUpcomingInterviews() {
@@ -88,11 +134,11 @@ export default class CalendarIntegration extends LightningElement {
     }
 
     get upcomingTabClass() {
-        return 'calendar-tab' + (this.activeCalendarTab === 'upcoming' ? ' active' : '');
+        return 'calendar-tab' + (this.showUpcomingTab ? ' active' : '');
     }
 
     get pastTabClass() {
-        return 'calendar-tab' + (this.activeCalendarTab === 'past' ? ' active' : '');
+        return 'calendar-tab' + (this.showPastTab ? ' active' : '');
     }
 
     get upcomingCount() {
@@ -113,20 +159,12 @@ export default class CalendarIntegration extends LightningElement {
         const now = new Date();
         const diffMs = start - now;
         const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-        const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
 
         let timeLabel;
-        if (diffDays > 1) {
-            timeLabel = `In ${diffDays} days`;
-        } else if (diffDays === 1) {
-            timeLabel = 'Tomorrow';
-        } else if (diffHours > 0) {
-            timeLabel = `In ${diffHours}h`;
-        } else if (diffMs > 0) {
+        if (diffMs > 0 && diffMs < 60 * 60 * 1000) {
             timeLabel = 'Starting soon';
         } else {
-            const pastDays = Math.abs(diffDays);
-            timeLabel = pastDays === 0 ? 'Today' : pastDays === 1 ? 'Yesterday' : `${pastDays} days ago`;
+            timeLabel = relativeDay(start);
         }
 
         const dateStr = start.toLocaleDateString('en-US', {
@@ -191,13 +229,11 @@ export default class CalendarIntegration extends LightningElement {
                 Status__c: data.fields.Status__c.value
             };
             
-            // Auto-populate subject if not already set
-            if (!this.eventSubject && this.jobApplicationData) {
-                this.eventSubject = `Interview - ${this.jobApplicationData.Position_Title__c} at ${this.jobApplicationData.Company_Name__c}`;
+            if (!this.eventSubject) {
+                this.eventSubject = this.defaultSubject;
             }
         } else if (error) {
             this.showToast('Error', 'Failed to load job application data', 'error');
-            console.error('Error loading job application:', error);
         }
     }
 
@@ -206,8 +242,8 @@ export default class CalendarIntegration extends LightningElement {
         const suggestions = [];
         const now = new Date();
         
-        // Generate suggestions for next 5 business days
-        for (let i = 1; i <= 5; i++) {
+        // Morning and afternoon slots for the next four business days
+        for (let i = 1; suggestions.length < 8; i++) {
             const date = new Date(now);
             date.setDate(date.getDate() + i);
             
@@ -231,19 +267,19 @@ export default class CalendarIntegration extends LightningElement {
             suggestions.push({
                 id: `morning-${i}`,
                 label: `${this.formatDateShort(date)} 10:00 AM`,
-                startDateTime: this.formatDateTimeLocal(morningStart),
-                endDateTime: this.formatDateTimeLocal(morningEnd)
+                startDateTime: morningStart.toISOString(),
+                endDateTime: morningEnd.toISOString()
             });
             
             suggestions.push({
                 id: `afternoon-${i}`,
                 label: `${this.formatDateShort(date)} 2:00 PM`,
-                startDateTime: this.formatDateTimeLocal(afternoonStart),
-                endDateTime: this.formatDateTimeLocal(afternoonEnd)
+                startDateTime: afternoonStart.toISOString(),
+                endDateTime: afternoonEnd.toISOString()
             });
         }
         
-        return suggestions.slice(0, 8); // Limit to 8 suggestions
+        return suggestions;
     }
 
     // Event handlers
@@ -277,36 +313,54 @@ export default class CalendarIntegration extends LightningElement {
     }
 
     handleTimeSuggestionClick(event) {
-        const startDateTime = event.target.dataset.start;
-        const endDateTime = event.target.dataset.end;
+        const startDateTime = event.currentTarget.dataset.start;
+        const endDateTime = event.currentTarget.dataset.end;
         
         this.startDateTime = startDateTime;
         this.endDateTime = endDateTime;
         this.clearValidationMessages();
     }
 
-    handleCheckAvailability() {
-        if (!this.validateBasicFields()) {
+    async handleCheckAvailability() {
+        if (!this.validateAllFields()) {
             return;
         }
-        
-        // Simulate availability check (in real implementation, this would query existing events)
         this.isProcessing = true;
-        
-        setTimeout(() => {
-            this.performAvailabilityCheck();
+        try {
+            if (!(await this.findConflicts())) {
+                this.addValidationMessage('success', 'No scheduling conflicts found');
+            }
+        } catch (error) {
+            this.addValidationMessage('error', reduceError(error, 'Could not check your calendar'));
+        } finally {
             this.isProcessing = false;
-        }, 1000);
+        }
+    }
+
+    /** Loads events overlapping the chosen slot. Returns true when there are any. */
+    async findConflicts() {
+        const conflicts = await getConflicts({ startTime: this.startDateTime, endTime: this.endDateTime });
+        this.conflictCheckResults = conflicts.map((evt) => {
+            const { id, subject, dateLabel, timeRange } = this.formatInterviewEvent(evt);
+            return { id, subject, timeRange: `${dateLabel}, ${timeRange}` };
+        });
+        if (conflicts.length > 0) {
+            this.addValidationMessage('error', 'This time overlaps with something already on your calendar');
+        }
+        return conflicts.length > 0;
     }
 
     handleClearForm() {
-        this.eventSubject = this.jobApplicationData ? 
-            `Interview - ${this.jobApplicationData.Position_Title__c} at ${this.jobApplicationData.Company_Name__c}` : '';
         this.startDateTime = '';
         this.endDateTime = '';
         this.description = '';
         this.location = '';
         this.interviewType = '';
+        if (!this.recordId) {
+            this.selectedApplicationId = '';
+            this.jobApplicationData = null;
+        }
+        this.eventSubject = this.defaultSubject;
         this.validationMessages = [];
         this.conflictCheckResults = [];
         this.showSuccessMessage = false;
@@ -321,6 +375,10 @@ export default class CalendarIntegration extends LightningElement {
         this.showSuccessMessage = false;
 
         try {
+            if (await this.findConflicts()) {
+                return;
+            }
+
             // Prepare event record
             const eventRecord = {
                 apiName: EVENT_OBJECT.objectApiName,
@@ -330,36 +388,22 @@ export default class CalendarIntegration extends LightningElement {
                     [END_DATETIME_FIELD.fieldApiName]: this.endDateTime,
                     [DESCRIPTION_FIELD.fieldApiName]: this.buildEventDescription(),
                     [LOCATION_FIELD.fieldApiName]: this.location,
-                    [WHAT_ID_FIELD.fieldApiName]: this.recordId
+                    [WHAT_ID_FIELD.fieldApiName]: this.recordId || this.selectedApplicationId || null
                 }
             };
 
             // Create the event
-            const result = await createRecord(eventRecord);
+            await createRecord(eventRecord);
             
+            this.handleClearForm();
             this.showSuccessMessage = true;
             this.showToast('Success', 'Interview scheduled successfully!', 'success');
 
-            // Refresh interview lists
             refreshApex(this._wiredUpcoming);
             refreshApex(this._wiredPast);
-            
-            // Clear form after successful creation
-            setTimeout(() => {
-                this.handleClearForm();
-            }, 3000);
 
         } catch (error) {
-            console.error('Error creating event:', error);
-            
-            // Parse validation errors from the server
-            if (error.body && error.body.fieldErrors) {
-                this.parseServerValidationErrors(error.body.fieldErrors);
-            } else if (error.body && error.body.message) {
-                this.addValidationMessage('error', error.body.message);
-            } else {
-                this.showToast('Error', 'Failed to schedule interview. Please try again.', 'error');
-            }
+            this.addValidationMessage('error', reduceError(error, 'Failed to schedule interview. Please try again.'));
         } finally {
             this.isProcessing = false;
         }
@@ -369,15 +413,14 @@ export default class CalendarIntegration extends LightningElement {
     autoSetEndDateTime() {
         if (this.startDateTime) {
             const start = new Date(this.startDateTime);
-            const end = new Date(start.getTime() + (60 * 60 * 1000)); // Add 1 hour
-            this.endDateTime = this.formatDateTimeLocal(end);
+            const end = new Date(start.getTime() + 60 * 60 * 1000);
+            this.endDateTime = end.toISOString();
         }
     }
 
     updateSubjectWithType() {
-        if (this.interviewType && this.jobApplicationData) {
-            const typeLabel = this.interviewTypeOptions.find(opt => opt.value === this.interviewType)?.label;
-            this.eventSubject = `${typeLabel} - ${this.jobApplicationData.Position_Title__c} at ${this.jobApplicationData.Company_Name__c}`;
+        if (this.jobApplicationData) {
+            this.eventSubject = this.defaultSubject;
         }
     }
 
@@ -443,74 +486,39 @@ export default class CalendarIntegration extends LightningElement {
             isValid = false;
         }
 
-        // Validate business hours (8 AM - 6 PM)
-        const startHour = start.getHours();
-        const endHour = end.getHours();
-        if (startHour < 8 || startHour >= 18 || endHour > 18) {
-            this.addValidationMessage('warning', 'Interview is outside business hours (8 AM - 6 PM)');
+        // EventValidationHandler rejects these on save, so catch them here first
+        const endsAfterClose = end.getHours() > 18 || (end.getHours() === 18 && end.getMinutes() > 0);
+        if (start.getHours() < 8 || start.getHours() >= 18 || endsAfterClose) {
+            this.addValidationMessage('error', 'Interviews must be between 8 AM and 6 PM');
+            isValid = false;
         }
 
-        // Validate weekends
         const dayOfWeek = start.getDay();
         if (dayOfWeek === 0 || dayOfWeek === 6) {
-            this.addValidationMessage('warning', 'Interview is scheduled on a weekend');
+            this.addValidationMessage('error', 'Interviews cannot be scheduled on a weekend');
+            isValid = false;
+        }
+
+        const minutes = (end - start) / 60000;
+        if (minutes > 0 && (minutes < 15 || minutes > 480)) {
+            this.addValidationMessage('error', 'Interviews must last between 15 minutes and 8 hours');
+            isValid = false;
         }
 
         return isValid;
     }
 
-    performAvailabilityCheck() {
-        // Simulate conflict detection (in real implementation, query existing events)
-        this.conflictCheckResults = [];
-        
-        // For demo purposes, randomly show conflicts
-        if (Math.random() > 0.7) {
-            this.conflictCheckResults = [
-                {
-                    id: 'conflict1',
-                    subject: 'Team Meeting',
-                    startTime: '2:00 PM',
-                    endTime: '3:00 PM'
-                }
-            ];
-            this.addValidationMessage('warning', 'Potential scheduling conflicts detected');
-        } else {
-            this.addValidationMessage('success', 'No scheduling conflicts found');
-        }
-    }
-
-    parseServerValidationErrors(fieldErrors) {
-        Object.keys(fieldErrors).forEach(field => {
-            fieldErrors[field].forEach(error => {
-                this.addValidationMessage('error', error.message);
-            });
-        });
-    }
-
     addValidationMessage(type, text) {
-        const cssClass = `slds-notify slds-notify_alert slds-alert_${type}`;
-        this.validationMessages.push({
-            id: Date.now() + Math.random(),
-            type: type.charAt(0).toUpperCase() + type.slice(1),
-            text: text,
-            cssClass: cssClass
-        });
+        this.validationMessages = [
+            ...this.validationMessages,
+            { id: text, icon: `utility:${type}`, text, cssClass: `message message-${type}` }
+        ];
     }
 
     clearValidationMessages() {
         this.validationMessages = [];
         this.conflictCheckResults = [];
         this.showSuccessMessage = false;
-    }
-
-    formatDateTimeLocal(date) {
-        const year = date.getFullYear();
-        const month = String(date.getMonth() + 1).padStart(2, '0');
-        const day = String(date.getDate()).padStart(2, '0');
-        const hours = String(date.getHours()).padStart(2, '0');
-        const minutes = String(date.getMinutes()).padStart(2, '0');
-        
-        return `${year}-${month}-${day}T${hours}:${minutes}`;
     }
 
     formatDateShort(date) {

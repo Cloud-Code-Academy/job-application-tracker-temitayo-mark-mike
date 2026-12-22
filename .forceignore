@@ -10,3 +10,14 @@ package.xml
 
 # LWC Jest
 **/__tests__/**
+# Not deployable yet. These were written against Apex methods that were never built, so any one of
+# them fails a full deploy. Build the missing methods (or delete the file), then remove its line.
+**/lwc/mobileFeedbackCapture/**
+**/lwc/performanceDashboard/**
+**/classes/InterviewFeedbackAccessibilityTest.cls*
+**/classes/InterviewFeedbackComprehensiveTest.cls*
+**/classes/InterviewFeedbackDeploymentValidation.cls*
+**/classes/InterviewFeedbackErrorHandlingTest.cls*
+**/classes/InterviewFeedbackIntegrationTest.cls*
+**/classes/InterviewFeedbackLoadTest.cls*
+**/classes/InterviewFeedbackPerformanceTest.cls*

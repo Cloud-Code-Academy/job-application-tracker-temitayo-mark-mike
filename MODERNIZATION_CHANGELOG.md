@@ -653,3 +653,29 @@ Profile visibility set to DefaultOn for System Administrator.
 | Admin Profile Update | 1/1 | Succeeded |
 | Job Application Records | 30 new | Succeeded |
 | **Total** | **43+** | **Succeeded** |
+
+---
+
+## Phase 4 — Working Features and a Deployable Codebase
+
+> **Date:** December 22, 2026
+> **Status:** Verified offline (static Apex analysis, LWC compiler, Jest). Not yet deployed to an org.
+
+### Fixed
+
+- **Interview conflict check was random.** "Check Availability" used `Math.random()`. It now queries the calendar, and scheduling runs the same check first.
+- **Interviews scheduled from the tab had no application.** The page now has an application picker, and the interview list no longer shows unrelated events.
+- **Saved and Applying applications were missing** from the Kanban board and the CSV export.
+- **Dates showed a day early** in US time zones on the analytics page.
+- **Home page Retry** never stopped loading.
+- **Tax rates:** 2026 brackets added; saved records and the calculator share one source.
+- **Permission sets** did not grant the calendar or tax services, so those tabs failed for non-admins. Required-field entries that block deployment were removed.
+- **Compile errors** in 13 production Apex classes, and `npm install`, which failed on a peer dependency conflict.
+
+### Added
+
+- Home: "Needs Attention" list of overdue follow-ups, upcoming interviews and quiet applications.
+- Analytics: drag-and-drop status changes with a menu alternative, search, and a monthly trend chart.
+- Salary calculator: pay breakdown bar and side-by-side comparison of up to four offers.
+- Documentation: search.
+

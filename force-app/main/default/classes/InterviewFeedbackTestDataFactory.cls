@@ -19,10 +19,9 @@ public inherited sharing class InterviewFeedbackTestDataFactory {
             Position_Title__c = positionTitle,
             Status__c = status,
             Application_Date__c = Date.today().addDays(-30),
-            Job_Description__c = 'Test job description for software engineering position',
+            Description__c = 'Test job description for software engineering position',
             Location__c = 'Remote',
-            Salary__c = 120000,
-            Employment_Type__c = 'Full-time'
+            Salary__c = 120000
         );
     }
     
@@ -83,6 +82,47 @@ public inherited sharing class InterviewFeedbackTestDataFactory {
      */
     public static Interview_Feedback__c createInterviewFeedback(Id jobApplicationId) {
         return createInterviewFeedback(jobApplicationId, 'Technical', 4.0, DateTime.now().addDays(-1));
+    }
+    
+    /**
+     * @description Create a test Interview Feedback record with a given type and rating
+     */
+    public static Interview_Feedback__c createInterviewFeedback(Id jobApplicationId, String interviewType, Decimal overallRating) {
+        return createInterviewFeedback(jobApplicationId, interviewType, overallRating, DateTime.now().addDays(-1));
+    }
+    
+    /**
+     * @description Create a test Interview Feedback record with a given type and round
+     */
+    public static Interview_Feedback__c createInterviewFeedback(Id jobApplicationId, String interviewType, String interviewRound, DateTime interviewDate) {
+        Interview_Feedback__c feedback = createInterviewFeedback(jobApplicationId, interviewType, 4.0, interviewDate);
+        feedback.Interview_Round__c = interviewRound;
+        return feedback;
+    }
+    
+    /**
+     * @description Create several Interview Feedback records for one Job Application, with ratings cycling 3-5
+     */
+    public static List<Interview_Feedback__c> createMultipleFeedback(Id jobApplicationId, Integer count) {
+        List<Interview_Feedback__c> feedbacks = new List<Interview_Feedback__c>();
+        for (Integer i = 0; i < count; i++) {
+            feedbacks.add(createInterviewFeedback(jobApplicationId, 'Technical', 3.0 + Math.mod(i, 3), DateTime.now().addDays(-i)));
+        }
+        return feedbacks;
+    }
+    
+    /**
+     * @description Create a single Competency Rating record with default values
+     */
+    public static Competency_Rating__c createCompetencyRating(Id feedbackId) {
+        return createCompetencyRatings(feedbackId, new List<String>{'Technical Skills'})[0];
+    }
+    
+    /**
+     * @description Create a Feedback Share record with default values
+     */
+    public static Feedback_Share__c createFeedbackShare(Id feedbackId) {
+        return createFeedbackShare(feedbackId, 'mentor@example.com', 'Read Only', DateTime.now().addDays(30));
     }
     
     /**

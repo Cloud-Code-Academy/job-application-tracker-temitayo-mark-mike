@@ -16,8 +16,16 @@
                     variant="border-filled"
                     onclick={handleRefresh}
                     disabled={isLoading}
-                    class="slds-m-right_small">
+                    class="slds-m-right_x-small">
                 </lightning-button-icon>
+                <lightning-button
+                    variant="neutral"
+                    label="Export CSV"
+                    icon-name="utility:download"
+                    onclick={handleExportData}
+                    disabled={showEmptyState}
+                    class="slds-m-right_x-small">
+                </lightning-button>
                 <lightning-button
                     variant="brand"
                     label="New Application"
@@ -28,10 +36,38 @@
         </div>
 
         <div class="dashboard-body">
-            
+            <!-- Loading Indicator -->
+            <template if:true={isLoading}>
+                <div class="loading-state">
+                    <lightning-spinner alternative-text="Loading analytics" size="medium"></lightning-spinner>
+                </div>
+            </template>
+
+            <!-- Error Message -->
+            <template if:true={errorMessage}>
+                <div class="slds-m-bottom_large">
+                    <c-error-panel friendly-message={errorMessage} show-retry onretry={handleRefresh}></c-error-panel>
+                </div>
+            </template>
+
+            <!-- Empty State -->
+            <template if:true={showEmptyState}>
+                <div class="empty-state">
+                    <lightning-icon icon-name="utility:chart" size="large"></lightning-icon>
+                    <h2 class="slds-text-heading_medium slds-m-top_small">No Application Data</h2>
+                    <p class="slds-m-vertical_small">Start tracking your job applications to see analytics and insights.</p>
+                    <lightning-button
+                        variant="brand"
+                        label="Add Your First Application"
+                        onclick={handleNewApplication}>
+                    </lightning-button>
+                </div>
+            </template>
+
+            <template if:true={hasData}>
             <!-- Summary Statistics -->
             <div class="slds-grid slds-wrap slds-gutters slds-m-bottom_large">
-                <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-4">
+                <div class="slds-col slds-size_1-of-2 slds-large-size_1-of-4 slds-m-bottom_small">
                     <div class="metric-card total-applications">
                         <div class="metric-icon">
                             <lightning-icon icon-name="utility:layers" size="small" variant="inverse"></lightning-icon>
@@ -40,16 +76,16 @@
                         <div class="metric-label">Total Applications</div>
                     </div>
                 </div>
-                <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-4">
+                <div class="slds-col slds-size_1-of-2 slds-large-size_1-of-4 slds-m-bottom_small">
                     <div class="metric-card active-applications">
                         <div class="metric-icon">
-                            <lightning-icon icon-name="utility:activity" size="small" variant="inverse"></lightning-icon>
+                            <lightning-icon icon-name="utility:sync" size="small" variant="inverse"></lightning-icon>
                         </div>
                         <div class="metric-value">{activeApplications}</div>
                         <div class="metric-label">Active Applications</div>
                     </div>
                 </div>
-                <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-4">
+                <div class="slds-col slds-size_1-of-2 slds-large-size_1-of-4 slds-m-bottom_small">
                     <div class="metric-card interview-rate">
                         <div class="metric-icon">
                             <lightning-icon icon-name="utility:people" size="small" variant="inverse"></lightning-icon>
@@ -58,7 +94,7 @@
                         <div class="metric-label">Interview Rate</div>
                     </div>
                 </div>
-                <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-4">
+                <div class="slds-col slds-size_1-of-2 slds-large-size_1-of-4 slds-m-bottom_small">
                     <div class="metric-card success-rate">
                         <div class="metric-icon">
                             <lightning-icon icon-name="utility:success" size="small" variant="inverse"></lightning-icon>
@@ -69,77 +105,132 @@
                 </div>
             </div>
 
-            <!-- Status Breakdown Chart -->
-            <div class="slds-grid slds-wrap slds-gutters slds-m-bottom_large">
-                <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-2">
-                    <div class="chart-container">
-                        <h3 class="slds-text-heading_small slds-m-bottom_medium">Application Status Breakdown</h3>
-                        <div class="status-chart">
-                            <template for:each={statusBreakdown} for:item="status">
-                                <div key={status.label} class="status-bar-container">
-                                    <div class="status-label">
-                                        <span class="status-dot" style={status.colorStyle}></span>
-                                        {status.label}
-                                    </div>
-                                    <div class="status-bar">
-                                        <div class="status-fill" style={status.fillStyle}></div>
-                                    </div>
-                                    <div class="status-count">{status.count}</div>
-                                </div>
-                            </template>
-                        </div>
-                    </div>
-                </div>
-                
-                <!-- Recent Activity -->
-                <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-2">
-                    <div class="activity-container">
-                        <h3 class="slds-text-heading_small slds-m-bottom_medium">Recent Activity</h3>
-                        <div class="activity-list">
-                            <template for:each={recentActivity} for:item="activity">
-                                <div key={activity.id} class="activity-item">
-                                    <div class="activity-icon" style={activity.iconStyle}>
-                                        {activity.icon}
-                                    </div>
-                                    <div class="activity-content">
-                                        <div class="activity-title">{activity.title}</div>
-                                        <div class="activity-subtitle">{activity.subtitle}</div>
-                                        <div class="activity-time">{activity.timeAgo}</div>
-                                    </div>
-                                </div>
-                            </template>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
             <!-- Application Pipeline -->
-            <div class="slds-m-bottom_large">
-                <h3 class="slds-text-heading_small slds-m-bottom_medium">Application Pipeline</h3>
-                <div class="pipeline-container">
+            <section class="slds-m-bottom_large" aria-label="Application pipeline">
+                <div class="board-header">
+                    <div>
+                        <h2 class="slds-text-heading_small">Application Pipeline</h2>
+                        <p class="board-hint">Drag a card, or use its menu, to change its status</p>
+                    </div>
+                    <lightning-input
+                        type="search"
+                        label="Search applications"
+                        variant="label-hidden"
+                        placeholder="Search company or position"
+                        value={searchTerm}
+                        onchange={handleSearch}
+                        class="board-search">
+                    </lightning-input>
+                </div>
+                <div class="pipeline-container" tabindex="0" role="group" aria-label="Pipeline stages, scrollable">
                     <template for:each={pipelineStages} for:item="stage">
-                        <div key={stage.name} class="pipeline-stage">
-                            <div class="stage-header">
-                                <div class="stage-name">{stage.name}</div>
-                                <div class="stage-count">{stage.count}</div>
+                        <div key={stage.name}
+                             class={stage.cssClass}
+                             data-status={stage.name}
+                             ondragover={handleDragOver}
+                             ondrop={handleDrop}>
+                            <div class="stage-header" style={stage.headerStyle}>
+                                <h3 class="stage-name">{stage.name}</h3>
+                                <span class="stage-count">{stage.count}</span>
                             </div>
                             <div class="stage-applications">
                                 <template for:each={stage.applications} for:item="app">
-                                    <div key={app.id} class="pipeline-application" onclick={handleApplicationClick} data-id={app.id}>
-                                        <div class="app-company">{app.company}</div>
+                                    <div key={app.id}
+                                         class="pipeline-application"
+                                         draggable="true"
+                                         data-id={app.id}
+                                         ondragstart={handleDragStart}
+                                         ondragend={handleDragEnd}>
+                                        <div class="app-top">
+                                            <button type="button" class="app-company" data-id={app.id} onclick={handleApplicationClick}>{app.company}</button>
+                                            <lightning-button-menu
+                                                alternative-text={app.moveLabel}
+                                                icon-size="x-small"
+                                                variant="bare"
+                                                menu-alignment="auto"
+                                                data-id={app.id}
+                                                disabled={app.isMoving}
+                                                onselect={handleMoveSelect}>
+                                                <template for:each={app.moveOptions} for:item="option">
+                                                    <lightning-menu-item key={option.value} value={option.value} label={option.label}></lightning-menu-item>
+                                                </template>
+                                            </lightning-button-menu>
+                                        </div>
                                         <div class="app-position">{app.position}</div>
-                                        <div class="app-date">{app.dateFormatted}</div>
+                                        <div class="app-meta">
+                                            <span>{app.dateFormatted}</span>
+                                            <span class="app-salary">{app.salaryFormatted}</span>
+                                        </div>
                                     </div>
+                                </template>
+                                <template if:true={stage.isEmpty}>
+                                    <p class="stage-empty">None</p>
                                 </template>
                             </div>
                         </div>
                     </template>
                 </div>
+            </section>
+
+            <div class="chart-grid slds-m-bottom_large">
+                <!-- Trend -->
+                <section class="chart-container">
+                    <h2 class="slds-text-heading_small slds-m-bottom_medium">Applications per Month</h2>
+                    <div class="trend-chart" role="list" aria-label="Applications per month, last six months">
+                        <template for:each={trendBars} for:item="bar">
+                            <div key={bar.month} class="trend-column" role="listitem" aria-label={bar.description} title={bar.description}>
+                                <div class="trend-track">
+                                    <span class="trend-value">{bar.count}</span>
+                                    <div class="trend-bar" style={bar.style}></div>
+                                </div>
+                                <span class="trend-label">{bar.label}</span>
+                            </div>
+                        </template>
+                    </div>
+                </section>
+
+                <!-- Status Breakdown Chart -->
+                <section class="chart-container">
+                    <h2 class="slds-text-heading_small slds-m-bottom_medium">Status Breakdown</h2>
+                    <div class="status-chart">
+                        <template for:each={statusBreakdown} for:item="status">
+                            <div key={status.label} class="status-bar-container">
+                                <div class="status-label">
+                                    <span class="status-dot" style={status.colorStyle}></span>
+                                    {status.label}
+                                </div>
+                                <div class="status-bar">
+                                    <div class="status-fill" style={status.fillStyle}></div>
+                                </div>
+                                <div class="status-count">{status.count}</div>
+                            </div>
+                        </template>
+                    </div>
+                </section>
+
+                <!-- Recent Activity -->
+                <section class="chart-container">
+                    <h2 class="slds-text-heading_small slds-m-bottom_medium">Recent Activity</h2>
+                    <div class="activity-list">
+                        <template for:each={recentActivity} for:item="activity">
+                            <button key={activity.id} type="button" class="activity-item" data-id={activity.id} onclick={handleApplicationClick}>
+                                <span class="activity-icon" style={activity.iconStyle}>
+                                    <lightning-icon icon-name={activity.icon} size="x-small" variant="inverse"></lightning-icon>
+                                </span>
+                                <span class="activity-content">
+                                    <span class="activity-title">{activity.title}</span>
+                                    <span class="activity-subtitle">{activity.subtitle}</span>
+                                </span>
+                                <span class="activity-time">{activity.timeAgo}</span>
+                            </button>
+                        </template>
+                    </div>
+                </section>
             </div>
 
             <!-- Salary Analysis -->
             <div class="slds-m-bottom_large">
-                <h3 class="slds-text-heading_small slds-m-bottom_medium">Salary Analysis</h3>
+                <h2 class="slds-text-heading_small slds-m-bottom_medium">Salary Analysis</h2>
                 <div class="salary-analysis-container">
                     <div class="slds-grid slds-wrap slds-gutters">
                         <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-3">
@@ -151,7 +242,7 @@
                         <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-3">
                             <div class="salary-metric">
                                 <div class="salary-value">{highestSalary}</div>
-                                <div class="salary-label">Highest Offer</div>
+                                <div class="salary-label">Highest Salary</div>
                             </div>
                         </div>
                         <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-3">
@@ -164,46 +255,7 @@
                 </div>
             </div>
 
-            <!-- Footer Actions -->
-            <div class="footer-actions">
-                <lightning-button
-                    variant="neutral"
-                    label="Export Data"
-                    icon-name="utility:download"
-                    onclick={handleExportData}>
-                </lightning-button>
-            </div>
-
-            <!-- Loading Indicator -->
-            <div if:true={isLoading} class="slds-text-align_center slds-m-top_medium">
-                <lightning-spinner alternative-text="Loading analytics..." size="small"></lightning-spinner>
-                <p class="slds-text-body_small slds-text-color_weak">Analyzing your applications...</p>
-            </div>
-
-            <!-- Error Message -->
-            <div if:true={errorMessage} class="slds-m-top_medium">
-                <div class="slds-notify slds-notify_alert slds-alert_error" role="alert">
-                    <span class="slds-assistive-text">Error</span>
-                    <h2>{errorMessage}</h2>
-                </div>
-            </div>
-
-            <!-- Empty State -->
-            <div if:true={showEmptyState} class="empty-state slds-text-align_center slds-m-top_large">
-                <div class="empty-state-icon">
-                    <lightning-icon icon-name="utility:chart" size="large"></lightning-icon>
-                </div>
-                <h3 class="slds-text-heading_medium">No Application Data</h3>
-                <p class="slds-text-body_regular slds-text-color_weak">
-                    Start tracking your job applications to see analytics and insights.
-                </p>
-                <lightning-button
-                    variant="brand"
-                    label="Add Your First Application"
-                    onclick={handleNewApplication}
-                    class="slds-m-top_medium">
-                </lightning-button>
-            </div>
+            </template>
         </div>
     </div>
 </template>

@@ -90,6 +90,8 @@ public with sharing class EventValidationHandler {
         // Collect owner IDs and time ranges for validation
         Set<Id> ownerIds = new Set<Id>();
         Map<Id, List<Event>> ownerToEvents = new Map<Id, List<Event>>();
+        Datetime windowStart;
+        Datetime windowEnd;
         
         for (Event evt : events) {
             ownerIds.add(evt.OwnerId);
@@ -98,15 +100,18 @@ public with sharing class EventValidationHandler {
                 ownerToEvents.put(evt.OwnerId, new List<Event>());
             }
             ownerToEvents.get(evt.OwnerId).add(evt);
+            
+            if (windowStart == null || evt.StartDateTime < windowStart) windowStart = evt.StartDateTime;
+            if (windowEnd == null || evt.EndDateTime > windowEnd) windowEnd = evt.EndDateTime;
         }
         
-        // Query existing events for the same owners
+        // Only events touching the time window being saved can overlap
         List<Event> existingEvents = [
             SELECT Id, OwnerId, StartDateTime, EndDateTime, Subject
             FROM Event
             WHERE OwnerId IN :ownerIds
-            AND StartDateTime != null
-            AND EndDateTime != null
+            AND StartDateTime < :windowEnd
+            AND EndDateTime > :windowStart
             AND (Id NOT IN :events OR Id = null)
         ];
         
@@ -157,9 +162,10 @@ public with sharing class EventValidationHandler {
             // Get hour of day (0-23)
             Integer startHour = evt.StartDateTime.hour();
             Integer endHour = evt.EndDateTime.hour();
+            Boolean endsAfterClose = endHour > 18 || (endHour == 18 && evt.EndDateTime.minute() > 0);
             
             // Business hours: 8 AM to 6 PM
-            if (startHour < 8 || startHour >= 18 || endHour > 18) {
+            if (startHour < 8 || startHour >= 18 || endsAfterClose) {
                 evt.addError('🕐 Events should be scheduled during business hours (8:00 AM - 6:00 PM). For after-hours meetings, please get manager approval.');
             }
         }

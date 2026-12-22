@@ -1,292 +1,280 @@
 import { LightningElement, wire } from 'lwc';
 import { ShowToastEvent } from 'lightning/platformShowToastEvent';
 import { NavigationMixin } from 'lightning/navigation';
+import { updateRecord } from 'lightning/uiRecordApi';
 import { refreshApex } from '@salesforce/apex';
 import getApplicationAnalytics from '@salesforce/apex/ApplicationAnalyticsService.getApplicationAnalytics';
+import getApplicationTrends from '@salesforce/apex/ApplicationAnalyticsService.getApplicationTrends';
+import {
+    statusColor, statusIcon, allowedTransitions, relativeDay, formatDate,
+    formatCurrency, roundRate, reduceError, csvCell
+} from 'c/jobTrackerUtils';
+
+const TREND_MONTHS = 6;
 
 export default class ApplicationAnalyticsDashboard extends NavigationMixin(LightningElement) {
-    
-    // Component state
-    isLoading = false;
+    trendMonths = TREND_MONTHS;
+    analyticsData;
+    trends = [];
     errorMessage = '';
-    analyticsData = {};
-    
-    // Wired data
-    wiredAnalyticsResult;
-    
-    // Wire to get analytics data
+    isRefreshing = false;
+    searchTerm = '';
+    draggedId;
+    dropTarget;
+    // Optimistic status changes, keyed by record Id, until the server data catches up
+    pendingMoves = {};
+
+    _wiredAnalytics;
+    _wiredTrends;
+
     @wire(getApplicationAnalytics)
     wiredAnalytics(result) {
-        this.wiredAnalyticsResult = result;
+        this._wiredAnalytics = result;
         if (result.data) {
             this.analyticsData = result.data;
             this.errorMessage = '';
         } else if (result.error) {
-            this.errorMessage = 'Failed to load analytics data';
-            console.error('Analytics error:', result.error);
+            this.errorMessage = reduceError(result.error, 'Failed to load analytics data');
         }
     }
-    
-    // Computed properties for metrics
+
+    @wire(getApplicationTrends, { timeframe: '$trendMonths' })
+    wiredTrends(result) {
+        this._wiredTrends = result;
+        if (result.data) {
+            this.trends = result.data;
+        }
+    }
+
+    get isLoading() {
+        return this.isRefreshing || (!this.analyticsData && !this.errorMessage);
+    }
+
+    get hasData() {
+        return this.totalApplications > 0;
+    }
+
+    get showEmptyState() {
+        return !!this.analyticsData && !this.hasData && !this.errorMessage;
+    }
+
     get totalApplications() {
-        return this.analyticsData.totalApplications || 0;
+        return this.analyticsData?.totalApplications || 0;
     }
-    
+
     get activeApplications() {
-        return this.analyticsData.activeApplications || 0;
+        return this.analyticsData?.activeApplications || 0;
     }
-    
+
     get interviewRate() {
-        const rate = this.analyticsData.interviewRate || 0;
-        return Math.round(rate * 10) / 10; // Round to 1 decimal place
+        return roundRate(this.analyticsData?.interviewRate);
     }
-    
+
     get successRate() {
-        const rate = this.analyticsData.successRate || 0;
-        return Math.round(rate * 10) / 10;
+        return roundRate(this.analyticsData?.successRate);
     }
-    
+
     get statusBreakdown() {
-        const breakdown = this.analyticsData.statusBreakdown || [];
-        const total = this.totalApplications;
-        
-        const colors = {
-            'Applied': '#1589ee',
-            'Interviewing': '#ff9500',
-            'Negotiating': '#9333ea',
-            'Accepted': '#10b981',
-            'Closed': '#6b7280'
-        };
-        
-        return breakdown.map(item => {
-            const percentage = total > 0 ? (item.count / total) * 100 : 0;
+        const breakdown = this.analyticsData?.statusBreakdown || [];
+        const max = Math.max(1, ...breakdown.map((item) => item.count));
+        return breakdown.map((item) => ({
+            ...item,
+            colorStyle: `background-color: ${statusColor(item.label)}`,
+            fillStyle: `width: ${(item.count / max) * 100}%; background-color: ${statusColor(item.label)}`
+        }));
+    }
+
+    get trendBars() {
+        const max = Math.max(1, ...this.trends.map((item) => item.count));
+        return this.trends.map((item) => {
+            const date = `${item.month}-01`;
+            const label = formatDate(date, { month: 'long', year: 'numeric' });
             return {
-                ...item,
-                colorStyle: `background-color: ${colors[item.label] || '#6b7280'}`,
-                fillStyle: `width: ${percentage}%; background-color: ${colors[item.label] || '#6b7280'}`
+                month: item.month,
+                count: item.count,
+                label: formatDate(date, { month: 'short' }),
+                description: `${label}: ${item.count} application${item.count === 1 ? '' : 's'}`,
+                // Leaves 1.5rem above the tallest bar for its value
+                style: `height: calc((100% - 1.5rem) * ${item.count / max})`
             };
         });
     }
-    
+
     get recentActivity() {
-        const activities = this.analyticsData.recentActivity || [];
-        
-        const iconMap = {
-            'Applied': '📝',
-            'Interviewing': '🎤',
-            'Negotiating': '💼',
-            'Accepted': '🎉',
-            'Closed': '❌'
-        };
-        
-        const colorMap = {
-            'Applied': 'background-color: #e0f2fe',
-            'Interviewing': 'background-color: #fff3e0',
-            'Negotiating': 'background-color: #f3e8ff',
-            'Accepted': 'background-color: #ecfdf5',
-            'Closed': 'background-color: #f9fafb'
-        };
-        
-        return activities.map(activity => ({
+        return (this.analyticsData?.recentActivity || []).map((activity) => ({
             ...activity,
-            icon: iconMap[activity.status] || '📋',
-            iconStyle: colorMap[activity.status] || 'background-color: #f9fafb',
-            timeAgo: this.formatTimeAgo(activity.lastModified)
+            icon: statusIcon(activity.status),
+            iconStyle: `background-color: ${statusColor(activity.status)}`,
+            timeAgo: relativeDay(activity.lastModified)
         }));
     }
-    
-    get pipelineStages() {
-        const pipeline = this.analyticsData.pipeline || [];
-        
-        return pipeline.map(stage => ({
-            ...stage,
-            applications: stage.applications.map(app => ({
+
+    /** All applications, flattened, with any in-flight move applied. */
+    get applications() {
+        return (this.analyticsData?.pipeline || []).flatMap((stage) =>
+            stage.applications.map((app) => ({
                 ...app,
-                dateFormatted: this.formatDate(app.applicationDate)
+                status: this.pendingMoves[app.id] || stage.name
             }))
-        }));
+        );
     }
-    
+
+    get pipelineStages() {
+        const term = this.searchTerm.trim().toLowerCase();
+        const visible = this.applications.filter(
+            (app) => !term || `${app.company} ${app.position}`.toLowerCase().includes(term)
+        );
+        const dragged = this.applications.find((app) => app.id === this.draggedId);
+        const allowed = dragged ? allowedTransitions(dragged.status) : [];
+
+        return (this.analyticsData?.pipeline || []).map((stage) => {
+            const applications = visible
+                .filter((app) => app.status === stage.name)
+                .map((app) => ({
+                    ...app,
+                    isMoving: !!this.pendingMoves[app.id],
+                    dateFormatted: formatDate(app.applicationDate),
+                    salaryFormatted: app.salary ? formatCurrency(app.salary) : '',
+                    moveLabel: `Move ${app.company}`,
+                    moveOptions: allowedTransitions(app.status).map((status) => ({
+                        value: status,
+                        label: `Move to ${status}`
+                    }))
+                }));
+            const canDrop = allowed.includes(stage.name);
+            let cssClass = 'pipeline-stage';
+            if (dragged && dragged.status !== stage.name) cssClass += canDrop ? ' can-drop' : ' no-drop';
+            if (canDrop && this.dropTarget === stage.name) cssClass += ' drop-target';
+            return {
+                name: stage.name,
+                count: applications.length,
+                applications,
+                isEmpty: applications.length === 0,
+                cssClass,
+                headerStyle: `border-top-color: ${statusColor(stage.name)}`
+            };
+        });
+    }
+
     get averageSalary() {
-        const avg = this.analyticsData.averageSalary || 0;
-        return this.formatCurrency(avg);
+        return formatCurrency(this.analyticsData?.averageSalary);
     }
-    
+
     get highestSalary() {
-        const highest = this.analyticsData.highestSalary || 0;
-        return this.formatCurrency(highest);
+        return formatCurrency(this.analyticsData?.highestSalary);
     }
-    
+
     get salaryRange() {
-        const min = this.analyticsData.minSalary || 0;
-        const max = this.analyticsData.maxSalary || 0;
-        
-        if (min === 0 && max === 0) {
-            return 'No data';
-        }
-        
-        return `${this.formatCurrency(min)} - ${this.formatCurrency(max)}`;
+        const { minSalary, maxSalary } = this.analyticsData || {};
+        return maxSalary ? `${formatCurrency(minSalary)} – ${formatCurrency(maxSalary)}` : 'No data';
     }
-    
-    get showEmptyState() {
-        return this.totalApplications === 0 && !this.isLoading && !this.errorMessage;
+
+    handleSearch(event) {
+        this.searchTerm = event.target.value || '';
     }
-    
-    // Event handlers
+
     handleApplicationClick(event) {
-        const applicationId = event.currentTarget.dataset.id;
-        
         this[NavigationMixin.Navigate]({
             type: 'standard__recordPage',
             attributes: {
-                recordId: applicationId,
+                recordId: event.currentTarget.dataset.id,
                 objectApiName: 'Job_Application__c',
                 actionName: 'view'
             }
         });
     }
-    
+
     handleNewApplication() {
         this[NavigationMixin.Navigate]({
             type: 'standard__objectPage',
-            attributes: {
-                objectApiName: 'Job_Application__c',
-                actionName: 'new'
-            }
+            attributes: { objectApiName: 'Job_Application__c', actionName: 'new' }
         });
     }
-    
-    async handleRefresh() {
-        this.isLoading = true;
-        this.errorMessage = '';
-        
-        try {
-            await refreshApex(this.wiredAnalyticsResult);
-            this.showToast('Success', 'Analytics refreshed successfully', 'success');
-        } catch (error) {
-            this.errorMessage = 'Failed to refresh analytics';
-            this.showToast('Error', 'Failed to refresh analytics', 'error');
-            console.error('Refresh error:', error);
-        } finally {
-            this.isLoading = false;
+
+    handleDragStart(event) {
+        this.draggedId = event.currentTarget.dataset.id;
+        event.dataTransfer.effectAllowed = 'move';
+        // Firefox only starts a drag once data has been set
+        event.dataTransfer.setData('text/plain', this.draggedId);
+    }
+
+    handleDragEnd() {
+        this.draggedId = undefined;
+        this.dropTarget = undefined;
+    }
+
+    handleDragOver(event) {
+        const status = event.currentTarget.dataset.status;
+        const dragged = this.applications.find((app) => app.id === this.draggedId);
+        if (dragged && allowedTransitions(dragged.status).includes(status)) {
+            event.preventDefault();
+            this.dropTarget = status;
+        } else {
+            this.dropTarget = undefined;
         }
     }
-    
+
+    handleDrop(event) {
+        event.preventDefault();
+        const recordId = this.draggedId;
+        const status = event.currentTarget.dataset.status;
+        this.handleDragEnd();
+        return this.moveApplication(recordId, status);
+    }
+
+    // Keyboard and touch alternative to dragging
+    handleMoveSelect(event) {
+        return this.moveApplication(event.currentTarget.dataset.id, event.detail.value);
+    }
+
+    async moveApplication(recordId, status) {
+        const app = this.applications.find((item) => item.id === recordId);
+        if (!app || this.pendingMoves[recordId] || !allowedTransitions(app.status).includes(status)) return;
+
+        this.pendingMoves = { ...this.pendingMoves, [recordId]: status };
+        try {
+            await updateRecord({ fields: { Id: recordId, Status__c: status } });
+            this.showToast('Status updated', `${app.company} moved to ${status}`, 'success');
+            await refreshApex(this._wiredAnalytics);
+        } catch (error) {
+            this.showToast('Could not update status', reduceError(error), 'error');
+        } finally {
+            const { [recordId]: finished, ...remaining } = this.pendingMoves; // eslint-disable-line no-unused-vars
+            this.pendingMoves = remaining;
+        }
+    }
+
+    async handleRefresh() {
+        this.isRefreshing = true;
+        try {
+            await Promise.all([refreshApex(this._wiredAnalytics), refreshApex(this._wiredTrends)]);
+        } catch (error) {
+            this.errorMessage = reduceError(error, 'Failed to refresh analytics');
+        } finally {
+            this.isRefreshing = false;
+        }
+    }
+
     handleExportData() {
-        // Create CSV data
-        const csvData = this.generateCSVData();
-        
-        // Create and download file
-        const blob = new Blob([csvData], { type: 'text/csv' });
-        const url = window.URL.createObjectURL(blob);
+        const url = window.URL.createObjectURL(new Blob([this.generateCSVData()], { type: 'text/csv' }));
         const link = document.createElement('a');
         link.href = url;
-        link.download = `job-applications-${this.formatDateForFilename(new Date())}.csv`;
+        link.download = `job-applications-${new Date().toISOString().split('T')[0]}.csv`;
         link.click();
         window.URL.revokeObjectURL(url);
-        
-        this.showToast('Success', 'Analytics data exported successfully', 'success');
+        this.showToast('Export ready', `${this.applications.length} applications exported`, 'success');
     }
-    
-    // Utility methods
-    formatCurrency(amount) {
-        if (!amount || amount === 0) {
-            return '$0';
-        }
-        
-        return new Intl.NumberFormat('en-US', {
-            style: 'currency',
-            currency: 'USD',
-            minimumFractionDigits: 0,
-            maximumFractionDigits: 0
-        }).format(amount);
-    }
-    
-    formatDate(dateString) {
-        if (!dateString) return '';
-        
-        const date = new Date(dateString);
-        return date.toLocaleDateString('en-US', {
-            month: 'short',
-            day: 'numeric'
-        });
-    }
-    
-    formatTimeAgo(dateString) {
-        if (!dateString) return '';
-        
-        const date = new Date(dateString);
-        const now = new Date();
-        const diffInSeconds = Math.floor((now - date) / 1000);
-        
-        if (diffInSeconds < 60) {
-            return 'Just now';
-        } else if (diffInSeconds < 3600) {
-            const minutes = Math.floor(diffInSeconds / 60);
-            return `${minutes} minute${minutes > 1 ? 's' : ''} ago`;
-        } else if (diffInSeconds < 86400) {
-            const hours = Math.floor(diffInSeconds / 3600);
-            return `${hours} hour${hours > 1 ? 's' : ''} ago`;
-        } else {
-            const days = Math.floor(diffInSeconds / 86400);
-            return `${days} day${days > 1 ? 's' : ''} ago`;
-        }
-    }
-    
-    formatDateForFilename(date) {
-        return date.toISOString().split('T')[0];
-    }
-    
+
     generateCSVData() {
-        const headers = ['Company', 'Position', 'Status', 'Application Date', 'Salary'];
-        const rows = [];
-        
-        // Add headers
-        rows.push(headers.join(','));
-        
-        // Add data from pipeline
-        this.pipelineStages.forEach(stage => {
-            stage.applications.forEach(app => {
-                const row = [
-                    `"${app.company}"`,
-                    `"${app.position}"`,
-                    `"${stage.name}"`,
-                    `"${app.applicationDate}"`,
-                    `"${app.salary || 'N/A'}"`
-                ];
-                rows.push(row.join(','));
-            });
-        });
-        
-        return rows.join('\n');
+        const rows = this.applications.map((app) => [
+            app.company, app.position, app.status, app.applicationDate, app.salary
+        ]);
+        return [['Company', 'Position', 'Status', 'Application Date', 'Salary'], ...rows]
+            .map((row) => row.map(csvCell).join(','))
+            .join('\n');
     }
-    
+
     showToast(title, message, variant) {
-        this.dispatchEvent(new ShowToastEvent({
-            title,
-            message,
-            variant
-        }));
-    }
-    
-    // Lifecycle hooks
-    connectedCallback() {
-        // Component initialization
-        this.loadAnalytics();
-    }
-    
-    async loadAnalytics() {
-        this.isLoading = true;
-        this.errorMessage = '';
-        
-        try {
-            // Analytics will be loaded via wire adapter
-            // This method can be used for additional initialization
-        } catch (error) {
-            this.errorMessage = 'Failed to initialize analytics';
-            console.error('Initialization error:', error);
-        } finally {
-            this.isLoading = false;
-        }
+        this.dispatchEvent(new ShowToastEvent({ title, message, variant }));
     }
 }

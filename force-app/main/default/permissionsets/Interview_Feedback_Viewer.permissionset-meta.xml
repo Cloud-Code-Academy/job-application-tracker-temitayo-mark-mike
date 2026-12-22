@@ -36,17 +36,7 @@
     </objectPermissions>
     
     <!-- Field Permissions - Very limited access -->
-    <fieldPermissions>
-        <editable>false</editable>
-        <field>Interview_Feedback__c.Job_Application__c</field>
-        <readable>true</readable>
-    </fieldPermissions>
     
-    <fieldPermissions>
-        <editable>false</editable>
-        <field>Interview_Feedback__c.Interview_Round__c</field>
-        <readable>true</readable>
-    </fieldPermissions>
     
     <fieldPermissions>
         <editable>false</editable>
@@ -60,17 +50,7 @@
         <readable>false</readable>
     </fieldPermissions>
     
-    <fieldPermissions>
-        <editable>false</editable>
-        <field>Interview_Feedback__c.Interview_Type__c</field>
-        <readable>true</readable>
-    </fieldPermissions>
     
-    <fieldPermissions>
-        <editable>false</editable>
-        <field>Interview_Feedback__c.Interview_Date__c</field>
-        <readable>true</readable>
-    </fieldPermissions>
     
     <fieldPermissions>
         <editable>false</editable>
@@ -126,11 +106,6 @@
         <readable>false</readable>
     </fieldPermissions>
     
-    <fieldPermissions>
-        <editable>false</editable>
-        <field>Interview_Feedback__c.Feedback_Source__c</field>
-        <readable>true</readable>
-    </fieldPermissions>
     
     <fieldPermissions>
         <editable>false</editable>
@@ -138,11 +113,6 @@
         <readable>false</readable>
     </fieldPermissions>
     
-    <fieldPermissions>
-        <editable>false</editable>
-        <field>Interview_Feedback__c.Feedback_Status__c</field>
-        <readable>true</readable>
-    </fieldPermissions>
     
     <!-- Custom Permissions -->
     <customPermissions>

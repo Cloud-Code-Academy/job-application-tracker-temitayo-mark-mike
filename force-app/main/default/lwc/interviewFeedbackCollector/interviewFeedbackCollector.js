@@ -24,7 +24,7 @@ import COMMUNICATION_RATING_FIELD from '@salesforce/schema/Interview_Feedback__c
 import CULTURAL_FIT_RATING_FIELD from '@salesforce/schema/Interview_Feedback__c.Cultural_Fit_Rating__c';
 import DETAILED_FEEDBACK_FIELD from '@salesforce/schema/Interview_Feedback__c.Detailed_Feedback__c';
 import STRENGTHS_FIELD from '@salesforce/schema/Interview_Feedback__c.Strengths__c';
-import AREAS_FOR_IMPROVEMENT_FIELD from '@salesforce/schema/Interview_Feedback__c.Areas_for_Improvement__c';
+import AREAS_FOR_IMPROVEMENT_FIELD from '@salesforce/schema/Interview_Feedback__c.Areas_For_Improvement__c';
 import RECOMMENDATION_FIELD from '@salesforce/schema/Interview_Feedback__c.Recommendation__c';
 import IS_CONFIDENTIAL_FIELD from '@salesforce/schema/Interview_Feedback__c.Is_Confidential__c';
 import FEEDBACK_STATUS_FIELD from '@salesforce/schema/Interview_Feedback__c.Feedback_Status__c';
@@ -156,7 +156,7 @@ export default class InterviewFeedbackCollector extends LightningElement {
             Cultural_Fit_Rating__c: 3,
             Detailed_Feedback__c: '',
             Strengths__c: '',
-            Areas_for_Improvement__c: '',
+            Areas_For_Improvement__c: '',
             Recommendation__c: '',
             Is_Confidential__c: false,
             Feedback_Status__c: 'Draft'

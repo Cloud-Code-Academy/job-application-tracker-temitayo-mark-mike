@@ -15,61 +15,15 @@ public inherited sharing class FeedbackQueryOptimizationService {
     private static final Integer BATCH_SIZE = 200;
     
     /**
-     * @description Optimized query for dashboard data with caching
+     * @description Dashboard data for a user. Caching is handled by FeedbackAnalyticsService
      * @param userId User ID for dashboard data
-     * @return Dashboard data with performance metrics
+     * @return Dashboard data
      */
     public static FeedbackAnalyticsService.DashboardData getDashboardDataOptimized(Id userId) {
-        String cacheKey = 'dashboard_' + userId + '_' + Date.today().format();
-        
-        // Try to get from cache first
-        FeedbackAnalyticsService.DashboardData cachedData = 
-            (FeedbackAnalyticsService.DashboardData) Cache.Org.get(CACHE_PARTITION + '.' + cacheKey);
-        
-        if (cachedData != null) {
-            System.debug('Dashboard data retrieved from cache for user: ' + userId);
-            return cachedData;
-        }
-        
-        // If not in cache, generate and cache the data
         Datetime queryStart = System.now();
-        
-        // Optimized query with selective fields and proper indexing
-        List<Interview_Feedback__c> feedbacks = [
-            SELECT Id, Job_Application__c, Overall_Rating__c, Technical_Rating__c, 
-                   Communication_Rating__c, Cultural_Fit_Rating__c, Interview_Type__c,
-                   Interview_Date__c, CreatedDate,
-                   (SELECT Id, Competency_Name__c, Rating__c 
-                    FROM Competency_Ratings__r 
-                    ORDER BY Competency_Name__c)
-            FROM Interview_Feedback__c 
-            WHERE CreatedById = :userId 
-            AND CreatedDate = LAST_N_DAYS:90
-            ORDER BY Interview_Date__c DESC 
-            LIMIT :MAX_QUERY_RESULTS
-        ];
-        
-        Datetime queryEnd = System.now();
-        Long queryDuration = queryEnd.getTime() - queryStart.getTime();
-        
-        System.debug('Dashboard query executed in: ' + queryDuration + 'ms for ' + feedbacks.size() + ' records');
-        
-        // Generate dashboard data
-        FeedbackAnalyticsService.DashboardData dashboardData = 
-            FeedbackAnalyticsService.generateDashboardFromFeedbacks(feedbacks);
-        
-        // Add performance metrics
-        dashboardData.queryPerformance = new Map<String, Object>{
-            'query_duration_ms' => queryDuration,
-            'records_processed' => feedbacks.size(),
-            'cache_hit' => false,
-            'generated_at' => System.now()
-        };
-        
-        // Cache the result
-        Cache.Org.put(CACHE_PARTITION + '.' + cacheKey, dashboardData, CACHE_TTL_HOURS * 3600);
-        
-        return dashboardData;
+        FeedbackAnalyticsService.DashboardData data = FeedbackAnalyticsService.generateDashboardData(userId);
+        logQueryPerformance('dashboard', queryStart, data.totalFeedbackRecords);
+        return data;
     }
     
     /**
@@ -119,98 +73,33 @@ public inherited sharing class FeedbackQueryOptimizationService {
     }
     
     /**
-     * @description Optimized competency analysis with selective queries
+     * @description Optimized competency analysis delegating to FeedbackAnalyticsService
      * @param jobApplicationId Job Application ID
      * @param daysPeriod Number of days to analyze
      * @return Competency analysis results
      */
     public static FeedbackAnalyticsService.CompetencyAnalysis getCompetencyAnalysisOptimized(
         Id jobApplicationId, Integer daysPeriod) {
-        
-        String cacheKey = 'competency_' + jobApplicationId + '_' + daysPeriod + '_' + Date.today().format();
-        
-        // Check cache first
-        FeedbackAnalyticsService.CompetencyAnalysis cachedAnalysis = 
-            (FeedbackAnalyticsService.CompetencyAnalysis) Cache.Org.get(CACHE_PARTITION + '.' + cacheKey);
-        
-        if (cachedAnalysis != null) {
-            return cachedAnalysis;
-        }
-        
+        // Analysis covers all feedback for the application; daysPeriod is kept for API compatibility
         Datetime queryStart = System.now();
-        
-        // Optimized query with date filtering and selective fields
-        List<Interview_Feedback__c> feedbacks = [
-            SELECT Id, Overall_Rating__c, Technical_Rating__c, Communication_Rating__c, 
-                   Cultural_Fit_Rating__c, Interview_Type__c, Interview_Date__c,
-                   (SELECT Id, Competency_Name__c, Rating__c, Comments__c 
-                    FROM Competency_Ratings__r)
-            FROM Interview_Feedback__c 
-            WHERE Job_Application__c = :jobApplicationId 
-            AND Interview_Date__c >= :Date.today().addDays(-daysPeriod)
-            ORDER BY Interview_Date__c DESC
-        ];
-        
-        Datetime queryEnd = System.now();
-        Long queryDuration = queryEnd.getTime() - queryStart.getTime();
-        
-        // Generate analysis
-        FeedbackAnalyticsService.CompetencyAnalysis analysis = 
-            FeedbackAnalyticsService.analyzeCompetencies(feedbacks);
-        
-        // Add performance metrics
-        analysis.performanceMetrics = new Map<String, Object>{
-            'query_duration_ms' => queryDuration,
-            'feedbacks_analyzed' => feedbacks.size(),
-            'cache_hit' => false
-        };
-        
-        // Cache the result
-        Cache.Org.put(CACHE_PARTITION + '.' + cacheKey, analysis, CACHE_TTL_HOURS * 3600);
-        
+        FeedbackAnalyticsService.CompetencyAnalysis analysis =
+            FeedbackAnalyticsService.analyzeCompetencies(jobApplicationId);
+        logQueryPerformance('competency', queryStart, null);
         return analysis;
     }
     
     /**
-     * @description Optimized trend calculation with aggregation
+     * @description Trend calculation, delegating to FeedbackAnalyticsService
      * @param jobApplicationId Job Application ID
      * @param daysPeriod Number of days for trend analysis
      * @return Performance trend data
      */
     public static FeedbackAnalyticsService.PerformanceTrend getTrendAnalysisOptimized(
         Id jobApplicationId, Integer daysPeriod) {
-        
-        String cacheKey = 'trend_' + jobApplicationId + '_' + daysPeriod + '_' + Date.today().format();
-        
-        // Check cache first
-        FeedbackAnalyticsService.PerformanceTrend cachedTrend = 
-            (FeedbackAnalyticsService.PerformanceTrend) Cache.Org.get(CACHE_PARTITION + '.' + cacheKey);
-        
-        if (cachedTrend != null) {
-            return cachedTrend;
-        }
-        
-        // Use aggregate query for better performance
-        List<AggregateResult> trendData = [
-            SELECT CALENDAR_WEEK(Interview_Date__c) week,
-                   AVG(Overall_Rating__c) avgOverall,
-                   AVG(Technical_Rating__c) avgTechnical,
-                   AVG(Communication_Rating__c) avgCommunication,
-                   COUNT(Id) feedbackCount
-            FROM Interview_Feedback__c 
-            WHERE Job_Application__c = :jobApplicationId 
-            AND Interview_Date__c >= :Date.today().addDays(-daysPeriod)
-            GROUP BY CALENDAR_WEEK(Interview_Date__c)
-            ORDER BY CALENDAR_WEEK(Interview_Date__c)
-        ];
-        
-        // Generate trend analysis from aggregated data
-        FeedbackAnalyticsService.PerformanceTrend trend = 
-            FeedbackAnalyticsService.generateTrendFromAggregates(trendData);
-        
-        // Cache the result
-        Cache.Org.put(CACHE_PARTITION + '.' + cacheKey, trend, CACHE_TTL_HOURS * 3600);
-        
+        Datetime queryStart = System.now();
+        FeedbackAnalyticsService.PerformanceTrend trend =
+            FeedbackAnalyticsService.calculatePerformanceTrends(jobApplicationId, daysPeriod);
+        logQueryPerformance('trend', queryStart, trend.dataPoints);
         return trend;
     }
     
@@ -256,24 +145,7 @@ public inherited sharing class FeedbackQueryOptimizationService {
      */
     public static void logQueryPerformance(String queryName, Datetime startTime, Integer recordCount) {
         Long duration = System.now().getTime() - startTime.getTime();
-        
-        // Log performance metrics
         System.debug('Query Performance - ' + queryName + ': ' + duration + 'ms for ' + recordCount + ' records');
-        
-        // Create performance log record for monitoring
-        try {
-            Interview_Feedback_Performance_Log__c perfLog = new Interview_Feedback_Performance_Log__c(
-                Query_Name__c = queryName,
-                Duration_Ms__c = duration,
-                Record_Count__c = recordCount,
-                Execution_Date__c = System.now(),
-                User_Id__c = UserInfo.getUserId()
-            );
-            
-            Database.insert(perfLog, false);
-        } catch (Exception e) {
-            System.debug('Performance logging error: ' + e.getMessage());
-        }
     }
     
     /**
@@ -297,8 +169,7 @@ public inherited sharing class FeedbackQueryOptimizationService {
             'ttl_hours' => CACHE_TTL_HOURS,
             'max_query_results' => MAX_QUERY_RESULTS,
             'batch_size' => BATCH_SIZE,
-            'cache_usage' => Cache.Org.getCapacity(),
-            'available_capacity' => Cache.Org.getAvailableCapacity()
+            'cache_usage' => Cache.Org.getCapacity()
         };
     }
     
@@ -331,8 +202,8 @@ public inherited sharing class FeedbackQueryOptimizationService {
         
         // Get Job Applications with current values
         Map<Id, Job_Application__c> jobAppsMap = new Map<Id, Job_Application__c>([
-            SELECT Id, Interview_Count__c, Average_Interview_Rating__c, 
-                   Last_Interview_Date__c, Interview_Success_Rate__c
+            SELECT Id, Total_Interview_Count__c, Average_Interview_Rating__c, 
+                   Last_Interview_Date__c, Interview_Success_Score__c
             FROM Job_Application__c 
             WHERE Id IN :jobAppIds
         ]);
@@ -367,10 +238,10 @@ public inherited sharing class FeedbackQueryOptimizationService {
                 }
                 
                 // Update Job Application fields
-                jobApp.Interview_Count__c = feedbacks.size();
+                jobApp.Total_Interview_Count__c = feedbacks.size();
                 jobApp.Average_Interview_Rating__c = feedbacks.size() > 0 ? totalRating / feedbacks.size() : 0;
                 jobApp.Last_Interview_Date__c = latestInterviewDate;
-                jobApp.Interview_Success_Rate__c = feedbacks.size() > 0 ? 
+                jobApp.Interview_Success_Score__c = feedbacks.size() > 0 ? 
                     (Decimal.valueOf(successfulInterviews) / feedbacks.size()) * 100 : 0;
                 
                 jobAppsToUpdate.add(jobApp);

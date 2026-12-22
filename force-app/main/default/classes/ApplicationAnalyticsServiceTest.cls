@@ -105,7 +105,7 @@ public inherited sharing class ApplicationAnalyticsServiceTest {
         // Verify pipeline data
         List<Object> pipeline = (List<Object>)analytics.get('pipeline');
         System.assertNotEquals(null, pipeline, 'Pipeline should not be null');
-        System.assertEquals(5, pipeline.size(), 'Pipeline should have 5 stages');
+        System.assertEquals(7, pipeline.size(), 'Pipeline should have a stage for every status');
         
         // Verify salary analytics
         System.assert(analytics.containsKey('averageSalary'), 'Should contain average salary');
@@ -275,9 +275,9 @@ public inherited sharing class ApplicationAnalyticsServiceTest {
         List<Object> pipeline = (List<Object>)analytics.get('pipeline');
         
         // Verify pipeline structure
-        System.assertEquals(5, pipeline.size(), 'Pipeline should have 5 stages');
+        System.assertEquals(7, pipeline.size(), 'Pipeline should have a stage for every status');
         
-        List<String> expectedStages = new List<String>{'Applied', 'Interviewing', 'Negotiating', 'Accepted', 'Closed'};
+        List<String> expectedStages = new List<String>{'Saved', 'Applying', 'Applied', 'Interviewing', 'Negotiating', 'Accepted', 'Closed'};
         
         for (Integer i = 0; i < pipeline.size(); i++) {
             Map<String, Object> stage = (Map<String, Object>)pipeline[i];
@@ -316,5 +316,54 @@ public inherited sharing class ApplicationAnalyticsServiceTest {
             System.assert(firstActivity.containsKey('status'), 'Activity should have status');
             System.assert(firstActivity.containsKey('lastModified'), 'Activity should have lastModified');
         }
+    }
+    
+    @isTest
+    static void testTrendsIncludeEmptyMonths() {
+        Test.startTest();
+        List<Map<String, Object>> trends = ApplicationAnalyticsService.getApplicationTrends(6);
+        Test.stopTest();
+        
+        System.assertEquals(6, trends.size(), 'Every month in the window should be present');
+        System.assert((String) trends[0].get('month') < (String) trends[5].get('month'), 'Months should be oldest first');
+    }
+    
+    @isTest
+    static void testGetActionItems() {
+        List<Job_Application__c> apps = [
+            SELECT Id FROM Job_Application__c WHERE Status__c = 'Applied' ORDER BY Company_Name__c LIMIT 3
+        ];
+        apps[0].Follow_Up_Date__c = Date.today().addDays(-2);
+        apps[1].Follow_Up_Date__c = Date.today().addDays(3);
+        apps[2].Application_Date__c = Date.today().addDays(-30);
+        update apps;
+        
+        Test.startTest();
+        List<Map<String, Object>> items = ApplicationAnalyticsService.getActionItems();
+        Test.stopTest();
+        
+        Map<Id, Map<String, Object>> itemsById = new Map<Id, Map<String, Object>>();
+        for (Map<String, Object> item : items) {
+            itemsById.put((Id) item.get('id'), item);
+        }
+        System.assertEquals(3, itemsById.size(), 'Only applications needing attention should be returned');
+        System.assertEquals(true, itemsById.get(apps[0].Id).get('isOverdue'), 'Past follow-up should be overdue');
+        System.assertEquals(false, itemsById.get(apps[1].Id).get('isOverdue'), 'Future follow-up is not overdue');
+        System.assertEquals('stale', itemsById.get(apps[2].Id).get('type'), 'Quiet application should be stale');
+    }
+    
+    @isTest
+    static void testGetJobApplicationStats() {
+        Test.startTest();
+        Map<String, Object> recent = ApplicationAnalyticsService.getJobApplicationStats('30');
+        Map<String, Object> all = ApplicationAnalyticsService.getJobApplicationStats('all');
+        List<Job_Application__c> latest = ApplicationAnalyticsService.getRecentApplications(5);
+        Test.stopTest();
+        
+        System.assertEquals(12, recent.get('totalApplications'), 'All test records were created today');
+        System.assertEquals(12, all.get('totalApplications'), 'All time should include every record');
+        System.assertEquals(5, all.get('interviewsScheduled'), '3 interviewing + 1 negotiating + 1 accepted');
+        System.assertEquals(5, ((List<Map<String, Object>>) all.get('topCompanies')).size(), 'Top companies are capped at 5');
+        System.assertEquals(5, latest.size(), 'Limit should be respected');
     }
 }

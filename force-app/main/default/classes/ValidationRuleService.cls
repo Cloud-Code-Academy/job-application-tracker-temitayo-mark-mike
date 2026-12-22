@@ -320,9 +320,9 @@ public with sharing class ValidationRuleService {
             }
         }
         
-        // Validate Social Security tax (6.2% up to wage base)
+        // Validate Social Security tax (rate and wage base from the active tax configuration)
         if (record.Social_Security_Tax__c != null) {
-            Decimal expectedSSTax = Math.min(record.Salary__c * 0.062, 9932.40); // 2023 max
+            Decimal expectedSSTax = SalaryCalculationService.calculateSocialSecurityTax(record.Salary__c);
             Decimal tolerance = expectedSSTax * 0.05; // 5% tolerance
             
             if (Math.abs(record.Social_Security_Tax__c - expectedSSTax) > tolerance) {

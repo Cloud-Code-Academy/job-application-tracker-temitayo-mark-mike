@@ -468,44 +468,6 @@
     }
 }
 
-/* Dark mode support */
-@media (prefers-color-scheme: dark) {
-    .metric-card {
-        background: #1f2937;
-        border-color: #374151;
-        color: #f9fafb;
-    }
-    
-    .metric-value {
-        color: #f9fafb;
-    }
-    
-    .insight-card {
-        background: #1f2937;
-        border-color: #374151;
-        color: #f9fafb;
-    }
-    
-    .insight-value {
-        color: #f9fafb;
-    }
-    
-    .recent-applications-container {
-        background: #1f2937;
-        border-color: #374151;
-    }
-    
-    .recent-application-item {
-        background: #111827;
-        border-color: #374151;
-        color: #f9fafb;
-    }
-    
-    .application-title {
-        color: #f9fafb;
-    }
-}
-
 /* Print styles */
 @media print {
     .dashboard-card {

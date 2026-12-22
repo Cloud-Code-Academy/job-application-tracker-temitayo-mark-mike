@@ -44,8 +44,7 @@ private inherited sharing class FeedbackSecurityServiceTest {
         Job_Application__c testJobApp = new Job_Application__c(
             Company_Name__c = 'Test Company',
             Position_Title__c = 'Software Developer',
-            Status__c = 'Applied',
-            OwnerId = testUser.Id
+            Status__c = 'Applied'
         );
         insert testJobApp;
         
@@ -66,8 +65,7 @@ private inherited sharing class FeedbackSecurityServiceTest {
             Strengths__c = 'Strong coding skills',
             Areas_For_Improvement__c = 'Communication could be better',
             Is_Confidential__c = true,
-            Feedback_Status__c = 'Submitted',
-            OwnerId = testUser.Id
+            Feedback_Status__c = 'Submitted'
         );
         testFeedbacks.add(confidentialFeedback);
         
@@ -85,8 +83,7 @@ private inherited sharing class FeedbackSecurityServiceTest {
             Strengths__c = 'Good cultural fit',
             Areas_For_Improvement__c = 'Technical skills need work',
             Is_Confidential__c = false,
-            Feedback_Status__c = 'Submitted',
-            OwnerId = testUser.Id
+            Feedback_Status__c = 'Submitted'
         );
         testFeedbacks.add(standardFeedback);
         

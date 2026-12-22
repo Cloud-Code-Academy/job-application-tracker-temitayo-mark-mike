@@ -1,9 +1,9 @@
 import { LightningElement, api, wire } from 'lwc';
 import { getRecord, updateRecord } from 'lightning/uiRecordApi';
 import { ShowToastEvent } from 'lightning/platformShowToastEvent';
-import { refreshApex } from '@salesforce/apex';
 import calculateSalaryBreakdown from '@salesforce/apex/SalaryCalculationService.calculateSalaryBreakdown';
 import getActiveTaxConfiguration from '@salesforce/apex/TaxConfigurationService.getActiveTaxConfiguration';
+import { formatCurrency, reduceError } from 'c/jobTrackerUtils';
 
 // Job Application fields
 import SALARY_FIELD from '@salesforce/schema/Job_Application__c.Salary__c';
@@ -24,20 +24,22 @@ const FIELDS = [
 
 // Fallback tax constants — overridden at runtime by Custom Metadata (Tax_Configuration__mdt)
 const DEFAULT_TAX_CONSTANTS = {
-    STANDARD_DEDUCTION: 15000,
+    STANDARD_DEDUCTION: 16100,
     SOCIAL_SECURITY_RATE: 0.062,
-    SOCIAL_SECURITY_WAGE_BASE: 176100,
+    SOCIAL_SECURITY_WAGE_BASE: 184500,
     MEDICARE_RATE: 0.0145,
     TAX_BRACKETS: [
-        { min: 0, max: 11925, rate: 0.10 },
-        { min: 11925, max: 48475, rate: 0.12 },
-        { min: 48475, max: 103350, rate: 0.22 },
-        { min: 103350, max: 197300, rate: 0.24 },
-        { min: 197300, max: 250525, rate: 0.32 },
-        { min: 250525, max: 626350, rate: 0.35 },
-        { min: 626350, max: Infinity, rate: 0.37 }
+        { min: 0, max: 12400, rate: 0.10 },
+        { min: 12400, max: 50400, rate: 0.12 },
+        { min: 50400, max: 105700, rate: 0.22 },
+        { min: 105700, max: 201775, rate: 0.24 },
+        { min: 201775, max: 256225, rate: 0.32 },
+        { min: 256225, max: 640600, rate: 0.35 },
+        { min: 640600, max: Infinity, rate: 0.37 }
     ]
 };
+
+const MAX_OFFERS = 4;
 
 export default class SalaryCalculator extends LightningElement {
     @api recordId; // Job Application record ID
@@ -56,6 +58,13 @@ export default class SalaryCalculator extends LightningElement {
     isCalculating = false;
     calculationError = null;
     selectedMethod = 'client';
+    taxYear;
+
+    // Offer comparison
+    offers = [];
+    offerName = '';
+    _nextOfferId = 1;
+    _requestId = 0;
 
     // Calculation method options
     calculationMethods = [
@@ -75,12 +84,12 @@ export default class SalaryCalculator extends LightningElement {
                 TAX_BRACKETS: data.taxBrackets || DEFAULT_TAX_CONSTANTS.TAX_BRACKETS
             };
             this.taxConfigSource = data.source || 'Custom Metadata';
+            this.taxYear = data.taxYear;
             // Recalculate if salary already loaded
             if (this.salary > 0) {
                 this.calculateTakeHome();
             }
         } else if (error) {
-            console.warn('Tax config load failed, using defaults:', error);
             this.taxConfig = { ...DEFAULT_TAX_CONSTANTS };
         }
     }
@@ -107,36 +116,36 @@ export default class SalaryCalculator extends LightningElement {
 
     // Computed properties for formatting
     get formattedFederalTax() {
-        return this.formatCurrency(this.federalTax);
+        return formatCurrency(this.federalTax);
     }
 
     get formattedSocialSecurityTax() {
-        return this.formatCurrency(this.socialSecurityTax);
+        return formatCurrency(this.socialSecurityTax);
     }
 
     get formattedMedicareTax() {
-        return this.formatCurrency(this.medicareTax);
+        return formatCurrency(this.medicareTax);
     }
 
     get formattedTotalTax() {
         const total = this.federalTax + this.socialSecurityTax + this.medicareTax;
-        return this.formatCurrency(total);
+        return formatCurrency(total);
     }
 
     get formattedYearlyTakeHome() {
-        return this.formatCurrency(this.takeHomeYearly);
+        return formatCurrency(this.takeHomeYearly);
     }
 
     get formattedMonthlyTakeHome() {
-        return this.formatCurrency(this.takeHomeMonthly);
+        return formatCurrency(this.takeHomeMonthly);
     }
 
     get formattedBiWeeklyTakeHome() {
-        return this.formatCurrency(this.takeHomeYearly / 26);
+        return formatCurrency(this.takeHomeYearly / 26);
     }
 
     get formattedWeeklyTakeHome() {
-        return this.formatCurrency(this.takeHomeYearly / 52);
+        return formatCurrency(this.takeHomeYearly / 52);
     }
 
     // Tax percentages
@@ -159,6 +168,98 @@ export default class SalaryCalculator extends LightningElement {
 
     get isClientSideCalculation() {
         return this.selectedMethod === 'client';
+    }
+
+    get taxRateLabel() {
+        return this.taxYear ? `${this.taxYear} US federal tax rates (single filer)` : `${this.taxConfigSource} tax rates`;
+    }
+
+    // Where each dollar goes: feeds the stacked bar and its legend
+    get paySegments() {
+        if (!(this.salary > 0)) return [];
+        return [
+            { key: 'take-home', label: 'Take-home', amount: this.takeHomeYearly },
+            { key: 'federal', label: 'Federal tax', amount: this.federalTax },
+            { key: 'social', label: 'Social Security', amount: this.socialSecurityTax },
+            { key: 'medicare', label: 'Medicare', amount: this.medicareTax }
+        ].map((segment) => {
+            const share = (segment.amount / this.salary) * 100;
+            const text = `${segment.label}: ${formatCurrency(segment.amount)} (${share.toFixed(1)}%)`;
+            return {
+                ...segment,
+                text,
+                share: `${share.toFixed(1)}%`,
+                style: `flex-grow: ${share}`,
+                barClass: `pay-segment segment-${segment.key}`,
+                dotClass: `legend-dot segment-${segment.key}`
+            };
+        });
+    }
+
+    get hasPaySegments() {
+        return this.paySegments.length > 0;
+    }
+
+    // Offer comparison
+    get hasOffers() {
+        return this.offers.length > 0;
+    }
+
+    get isAddOfferDisabled() {
+        return !(this.salary > 0) || !!this.calculationError || this.offers.length >= MAX_OFFERS;
+    }
+
+    get offerHint() {
+        return this.offers.length >= MAX_OFFERS
+            ? `You can compare up to ${MAX_OFFERS} offers. Remove one to add another.`
+            : 'Enter a salary above, name the offer, then add it to compare take-home pay.';
+    }
+
+    /** Offers are recalculated from their salary so they always use the rates currently loaded. */
+    get comparedOffers() {
+        const offers = this.offers.map((offer) => ({ ...offer, takeHome: this.estimateTakeHome(offer.salary) }));
+        const best = Math.max(...offers.map((offer) => offer.takeHome));
+        return offers.map((offer) => {
+            const gap = best - offer.takeHome;
+            const isBest = gap === 0;
+            return {
+                id: offer.id,
+                name: offer.name,
+                salary: formatCurrency(offer.salary),
+                yearly: formatCurrency(offer.takeHome),
+                monthly: formatCurrency(offer.takeHome / 12),
+                isBest,
+                difference: isBest ? 'Highest' : `${formatCurrency(gap)} less per year`,
+                cssClass: isBest ? 'offer-best' : '',
+                removeLabel: `Remove ${offer.name}`
+            };
+        });
+    }
+
+    estimateTakeHome(salary) {
+        return salary - this.calculateFederalTax(salary)
+            - this.calculateSocialSecurityTax(salary) - this.calculateMedicareTax(salary);
+    }
+
+    handleOfferNameChange(event) {
+        this.offerName = event.target.value;
+    }
+
+    handleAddOffer() {
+        if (this.isAddOfferDisabled) return;
+        const id = String(this._nextOfferId++);
+        const name = (this.offerName || '').trim() || `Offer ${id}`;
+        this.offers = [...this.offers, { id, name, salary: this.salary }];
+        this.offerName = '';
+    }
+
+    handleRemoveOffer(event) {
+        const { id } = event.currentTarget.dataset;
+        this.offers = this.offers.filter((offer) => offer.id !== id);
+    }
+
+    disconnectedCallback() {
+        clearTimeout(this.calculationTimeout);
     }
 
     // Event handlers
@@ -189,6 +290,8 @@ export default class SalaryCalculator extends LightningElement {
     }
 
     handleReset() {
+        clearTimeout(this.calculationTimeout);
+        this._requestId++;
         this.salary = 0;
         this.federalTax = 0;
         this.socialSecurityTax = 0;
@@ -229,12 +332,10 @@ export default class SalaryCalculator extends LightningElement {
 
     // Calculation methods
     debounceCalculation() {
-        // Clear existing timeout
-        if (this.calculationTimeout) {
-            clearTimeout(this.calculationTimeout);
-        }
+        clearTimeout(this.calculationTimeout);
         
         // Set new timeout for debounced calculation
+        // eslint-disable-next-line @lwc/lwc/no-async-operation
         this.calculationTimeout = setTimeout(() => {
             this.calculateTakeHome();
         }, 300); // 300ms debounce
@@ -275,7 +376,10 @@ export default class SalaryCalculator extends LightningElement {
 
     async calculateServerSide() {
         // Server-side calculation using Apex
+        const requestId = ++this._requestId;
         const result = await calculateSalaryBreakdown({ salary: this.salary });
+        // A newer salary was entered while this request was in flight
+        if (requestId !== this._requestId) return;
         
         this.federalTax = result.federalTax || 0;
         this.socialSecurityTax = result.socialSecurityTax || 0;
@@ -326,18 +430,8 @@ export default class SalaryCalculator extends LightningElement {
         this.takeHomeMonthly = 0;
     }
 
-    formatCurrency(amount) {
-        return new Intl.NumberFormat('en-US', {
-            style: 'currency',
-            currency: 'USD',
-            minimumFractionDigits: 0,
-            maximumFractionDigits: 0
-        }).format(amount || 0);
-    }
-
     handleError(title, error) {
-        console.error(title, error);
-        this.calculationError = error.body?.message || error.message || 'An unexpected error occurred';
+        this.calculationError = reduceError(error);
         this.showToast(title, this.calculationError, 'error');
     }
 

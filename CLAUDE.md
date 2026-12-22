@@ -40,14 +40,15 @@ Trigger → TriggerHandler → Service classes → LWC (via @AuraEnabled/@wire)
 
 | Component | Purpose |
 |-----------|---------|
-| `jobTrackerHomePage` | App landing page with hero, animated counters, pipeline viz |
+| `jobTrackerHomePage` | App landing page with hero, needs-attention list, pipeline viz |
 | `jobApplicationDashboard` | Main dashboard with metrics and application list |
-| `salaryCalculator` | Interactive salary/tax calculator (wired to TaxConfigurationService) |
+| `salaryCalculator` | Salary/tax calculator with offer comparison (wired to TaxConfigurationService) |
 | `calendarIntegration` | Interview scheduling with conflict detection |
-| `applicationAnalyticsDashboard` | Application pipeline analytics with Kanban board |
+| `applicationAnalyticsDashboard` | Drag-and-drop Kanban board, monthly trend, CSV export |
 | `interviewFeedbackCollector` | Feedback entry form with competency ratings |
 | `mobileFeedbackCapture` | Mobile-optimized feedback capture |
 | `performanceDashboard` | Chart.js analytics dashboard |
+| `jobTrackerUtils` | Shared helper module (no UI) |
 | `errorPanel` | Reusable error display with retry capability |
 | `securityGovernanceDashboard` | Compliance monitoring dashboard |
 | `executiveKpiDashboard` | Executive KPI summary |
@@ -80,14 +81,12 @@ sf org open --target-org myCapstoneOrg
 - **Default Org:** `myCapstoneOrg` (capstone@taju.com)
 - **Scratch Org:** `cloud-code-scratch` (expires periodically)
 
-## Known Pre-Existing Issues
+## Known Issues
 
-These exist in the codebase but are NOT regressions from recent work:
-
-- `Job_Application_Workflow.flow-meta.xml` — duplicate `actionCalls` element (XML parse error)
-- `Job_Application_Manager.permissionset-meta.xml` — references required field incorrectly
-- `jobApplicationDashboard.html` — inline ternary syntax not supported by LWC compiler on server
-- Several Apex classes have compilation errors: `AutomatedReportService`, `CompanyDataServiceTest`, `JobApplicationCleanupBatch`, `JobApplicationEnrichmentQueue`
+- `.forceignore` excludes two LWCs (`mobileFeedbackCapture`, `performanceDashboard`) and seven `InterviewFeedback*Test` classes. They call Apex methods that were never built; build the methods or delete the files.
+- `Job_Application_Workflow` flow is a Draft. `TaskCreationService` already creates tasks on status change, so activating both would duplicate them.
+- The `interviewFeedbackCollector` Jest suite is skipped in `jest.config.js`: it asserts on private component state.
+- `Architecture_Guide__kav`, `Learning_Guide__kav` and `User_Guide__kav` are Classic Knowledge article types and may not deploy to a Lightning Knowledge org.
 
 ## Documentation
 
@@ -109,4 +108,6 @@ See `MODERNIZATION_CHANGELOG.md` at root for the full history of recent upgrades
 - **LWC reactivity:** No `@track` on properties (reactive by default since API 48.0)
 - **LWC UI pattern:** Feature pages use custom container + gradient page-header + `lightning-icon` (no emojis)
 - **Testing:** Test classes follow `*Test.cls` naming; use `TestDataFactory` for test data
-- **Tax config:** Managed via `Tax_Configuration__mdt` — not hard-coded
+- **Tax config:** Managed via `Tax_Configuration__mdt` — not hard-coded. Apex and the LWC both read it through `TaxConfigurationService`; the highest active `Tax_Year__c` wins
+- **Shared LWC helpers:** Status order/colors, date, currency, CSV and error formatting live in `c/jobTrackerUtils`. Use `parseDate` for date-only fields (plain `new Date()` shifts them a day in US time zones)
+- **Arrays/objects in LWC:** Reassign (`this.list = [...this.list, item]`), never mutate; without `@track`, `push` does not re-render

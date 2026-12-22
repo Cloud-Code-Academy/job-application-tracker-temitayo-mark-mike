@@ -28,6 +28,16 @@
     margin: 0;
 }
 
+.header-icon {
+    --slds-c-icon-color-foreground-default: #ffffff;
+    --sds-c-icon-color-foreground-default: #ffffff;
+}
+
+.dashboard-body h2 {
+    font-weight: 700;
+    color: #1e293b;
+}
+
 .page-subtitle {
     color: rgba(255, 255, 255, 0.7);
     font-size: 0.95rem;
@@ -43,17 +53,6 @@
 /* Dashboard Body */
 .dashboard-body {
     padding: 2rem 2.5rem;
-}
-
-/* Footer Actions */
-.footer-actions {
-    text-align: center;
-    padding: 1.5rem 0;
-}
-
-.analytics-dashboard-card {
-    max-width: 100%;
-    margin: 0 auto;
 }
 
 /* Metric Cards */
@@ -201,145 +200,6 @@
     color: #475569;
 }
 
-/* Activity Container */
-.activity-container {
-    background: white;
-    border: 1px solid #e2e8f0;
-    border-radius: 0.75rem;
-    padding: 1.5rem;
-    height: 100%;
-}
-
-.activity-list {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-    max-height: 300px;
-    overflow-y: auto;
-}
-
-.activity-item {
-    display: flex;
-    align-items: flex-start;
-    gap: 1rem;
-    padding: 0.75rem;
-    border-radius: 0.5rem;
-    transition: background-color 0.2s ease;
-}
-
-.activity-item:hover {
-    background-color: #f8fafc;
-}
-
-.activity-icon {
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 1.25rem;
-    flex-shrink: 0;
-}
-
-.activity-content {
-    flex: 1;
-}
-
-.activity-title {
-    font-weight: 600;
-    color: #1e293b;
-    margin-bottom: 0.25rem;
-}
-
-.activity-subtitle {
-    font-size: 0.875rem;
-    color: #64748b;
-    margin-bottom: 0.25rem;
-}
-
-.activity-time {
-    font-size: 0.75rem;
-    color: #94a3b8;
-}
-
-/* Pipeline Container */
-.pipeline-container {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-    gap: 1.5rem;
-}
-
-.pipeline-stage {
-    background: white;
-    border: 1px solid #e2e8f0;
-    border-radius: 0.75rem;
-    overflow: hidden;
-}
-
-.stage-header {
-    background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);
-    padding: 1rem;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    border-bottom: 1px solid #e2e8f0;
-}
-
-.stage-name {
-    font-weight: 600;
-    color: #1e293b;
-}
-
-.stage-count {
-    background: #3b82f6;
-    color: white;
-    padding: 0.25rem 0.75rem;
-    border-radius: 1rem;
-    font-size: 0.875rem;
-    font-weight: 600;
-}
-
-.stage-applications {
-    padding: 1rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-    max-height: 300px;
-    overflow-y: auto;
-}
-
-.pipeline-application {
-    padding: 0.75rem;
-    border: 1px solid #e2e8f0;
-    border-radius: 0.5rem;
-    cursor: pointer;
-    transition: all 0.2s ease;
-}
-
-.pipeline-application:hover {
-    border-color: #3b82f6;
-    box-shadow: 0 2px 8px rgba(59, 130, 246, 0.1);
-    transform: translateY(-1px);
-}
-
-.app-company {
-    font-weight: 600;
-    color: #1e293b;
-    margin-bottom: 0.25rem;
-}
-
-.app-position {
-    font-size: 0.875rem;
-    color: #64748b;
-    margin-bottom: 0.25rem;
-}
-
-.app-date {
-    font-size: 0.75rem;
-    color: #94a3b8;
-}
-
 /* Salary Analysis */
 .salary-analysis-container {
     background: white;
@@ -366,43 +226,19 @@
     font-weight: 600;
 }
 
-/* Empty State */
-.empty-state {
-    padding: 3rem 1rem;
-}
-
-.empty-state-icon {
-    font-size: 4rem;
-    margin-bottom: 1rem;
-}
-
 /* Responsive Design */
 @media (max-width: 768px) {
+    .page-header,
+    .dashboard-body {
+        padding: 1.25rem;
+    }
+
     .metric-card {
         padding: 1rem;
     }
     
     .metric-value {
         font-size: 2rem;
-    }
-    
-    .pipeline-container {
-        grid-template-columns: 1fr;
-    }
-    
-    .status-bar-container {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 0.5rem;
-    }
-    
-    .status-label {
-        min-width: auto;
-    }
-    
-    .activity-item {
-        flex-direction: column;
-        text-align: center;
     }
     
     .salary-value {
@@ -424,58 +260,280 @@
     }
     
     .chart-container,
-    .activity-container,
     .salary-analysis-container {
         padding: 1rem;
     }
 }
 
-/* Dark mode support */
-@media (prefers-color-scheme: dark) {
-    .metric-card,
-    .chart-container,
-    .activity-container,
-    .pipeline-stage,
-    .salary-analysis-container {
-        background: #1e293b;
-        border-color: #334155;
-        color: #e2e8f0;
-    }
-    
-    .metric-value,
-    .activity-title,
-    .stage-name,
-    .app-company {
-        color: #e2e8f0;
-    }
-    
-    .activity-item:hover {
-        background-color: #334155;
-    }
-    
-    .pipeline-application:hover {
-        border-color: #60a5fa;
-        box-shadow: 0 2px 8px rgba(96, 165, 250, 0.2);
-    }
+/* Loading & Empty State */
+.loading-state {
+    position: relative;
+    min-height: 6rem;
 }
 
-/* Print styles */
-@media print {
-    .analytics-dashboard-card {
-        box-shadow: none;
-        border: 1px solid #000;
-    }
-    
+.empty-state {
+    text-align: center;
+    padding: 3rem 1rem;
+    color: #475569;
+}
+
+/* Pipeline Board */
+.board-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.board-hint {
+    font-size: 0.8125rem;
+    color: #556377;
+}
+
+.board-search {
+    width: min(100%, 280px);
+}
+
+.pipeline-container {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(156px, 1fr);
+    gap: 0.75rem;
+    overflow-x: auto;
+    padding: 2px 2px 0.75rem;
+}
+
+.pipeline-container:focus-visible,
+.app-company:focus-visible,
+.activity-item:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 1px;
+}
+
+.pipeline-stage {
+    background: #eaeff5;
+    border-radius: 0.75rem;
+    transition: background-color 0.15s ease, opacity 0.15s ease;
+}
+
+.pipeline-stage.can-drop {
+    outline: 2px dashed #93c5fd;
+    outline-offset: -2px;
+}
+
+.pipeline-stage.drop-target {
+    background: #dbeafe;
+    outline-color: #2563eb;
+}
+
+.pipeline-stage.no-drop {
+    opacity: 0.45;
+}
+
+.stage-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.75rem;
+    border-top: 4px solid transparent;
+    border-radius: 0.75rem 0.75rem 0 0;
+}
+
+.stage-name {
+    font-size: 0.875rem;
+    font-weight: 700;
+    color: #1e293b;
+}
+
+.stage-count {
+    background: #ffffff;
+    color: #475569;
+    padding: 0 0.6rem;
+    border-radius: 1rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+}
+
+.stage-applications {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0 0.5rem 0.5rem;
+    min-height: 6rem;
+    max-height: 24rem;
+    overflow-y: auto;
+}
+
+.stage-empty {
+    text-align: center;
+    padding: 1.5rem 0;
+    font-size: 0.8125rem;
+    color: #64748b;
+}
+
+.pipeline-application {
+    background: #ffffff;
+    padding: 0.625rem 0.75rem;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.5rem;
+    cursor: grab;
+    transition: box-shadow 0.2s ease;
+}
+
+.pipeline-application:hover {
+    box-shadow: 0 3px 10px rgba(15, 23, 42, 0.12);
+}
+
+.app-top,
+.app-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.app-company {
+    min-width: 0;
+    padding: 0;
+    border: none;
+    background: none;
+    font: inherit;
+    font-weight: 600;
+    color: #1e293b;
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+
+.app-company:hover {
+    color: #1d4ed8;
+    text-decoration: underline;
+}
+
+.app-position {
+    font-size: 0.8125rem;
+    color: #556377;
+    margin-bottom: 0.375rem;
+}
+
+.app-meta {
+    font-size: 0.75rem;
+    color: #556377;
+}
+
+.app-salary {
+    font-weight: 600;
+    color: #047857;
+}
+
+/* Charts */
+.chart-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+    gap: 1rem;
+}
+
+.trend-chart {
+    display: flex;
+    gap: 0.5rem;
+    height: 220px;
+}
+
+.trend-column {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.trend-track {
+    flex: 1;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    border-bottom: 1px solid #cbd5e1;
+}
+
+.trend-bar {
+    width: 24px;
+    background: #257de0;
+    border-radius: 4px 4px 0 0;
+}
+
+.trend-column:hover .trend-bar {
+    background: #1b5fae;
+}
+
+.trend-value {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: #1e293b;
+}
+
+.trend-label {
+    font-size: 0.75rem;
+    color: #556377;
+    margin-top: 0.375rem;
+}
+
+/* Recent Activity */
+.activity-item {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem;
+    border: none;
+    border-radius: 0.5rem;
+    background: none;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.activity-item:hover {
+    background-color: #f1f5f9;
+}
+
+.activity-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.activity-content {
+    flex: 1;
+    min-width: 0;
+}
+
+.activity-title,
+.activity-subtitle {
+    display: block;
+}
+
+.activity-title {
+    font-weight: 600;
+    color: #1e293b;
+}
+
+.activity-subtitle,
+.activity-time {
+    font-size: 0.75rem;
+    color: #556377;
+}
+
+@media (prefers-reduced-motion: reduce) {
     .metric-card,
-    .chart-container,
-    .activity-container,
-    .pipeline-stage {
-        box-shadow: none;
-        border: 1px solid #000;
-        break-inside: avoid;
-    }
-    
-    .pipeline-application {
-        border: 1px solid #ccc;
+    .pipeline-stage,
+    .status-fill {
+        transition: none;
     }
 }
