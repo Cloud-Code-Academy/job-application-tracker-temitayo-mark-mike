@@ -60,7 +60,8 @@
                             <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-2">
                                 <lightning-input-field 
                                     field-name="Job_Application__c" 
-                                    value={jobApplicationId}
+                                    value={feedbackData.Job_Application__c}
+                                    onchange={handleFieldChange}
                                     required>
                                 </lightning-input-field>
                             </div>

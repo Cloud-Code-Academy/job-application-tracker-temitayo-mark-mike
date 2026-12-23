@@ -5,6 +5,17 @@
  */
 public with sharing class ApplicationAnalyticsService {
     
+    // Every value of Status__c, in pipeline order
+    private static final List<String> STATUS_ORDER = new List<String>{
+        'Saved', 'Applying', 'Applied', 'Interviewing', 'Negotiating', 'Accepted', 'Closed'
+    };
+    private static final Set<String> INTERVIEW_STATUSES = new Set<String>{
+        'Interviewing', 'Negotiating', 'Accepted'
+    };
+    private static final Set<String> DRAFT_STATUSES = new Set<String>{ 'Saved', 'Applying' };
+    private static final Integer FOLLOW_UP_WINDOW_DAYS = 7;
+    private static final Integer MAX_LIST_SIZE = 50;
+    
     /**
      * @description Gets comprehensive analytics data for job applications
      * @return Map containing all analytics data
@@ -26,6 +37,7 @@ public with sharing class ApplicationAnalyticsService {
             // Calculate basic metrics
             analytics.put('totalApplications', applications.size());
             analytics.put('activeApplications', getActiveApplicationsCount(applications));
+            analytics.put('submittedApplications', getSubmittedCount(applications));
             analytics.put('interviewRate', calculateInterviewRate(applications));
             analytics.put('successRate', calculateSuccessRate(applications));
             
@@ -66,44 +78,52 @@ public with sharing class ApplicationAnalyticsService {
     }
     
     /**
-     * @description Calculates interview rate percentage
+     * @description Counts applications that have been sent to an employer
+     * @param applications List of job applications
+     * @return Number of applications past the Saved and Applying stages
+     */
+    private static Integer getSubmittedCount(List<Job_Application__c> applications) {
+        Integer count = 0;
+        for (Job_Application__c app : applications) {
+            if (!DRAFT_STATUSES.contains(app.Status__c)) {
+                count++;
+            }
+        }
+        return count;
+    }
+    
+    /**
+     * @description Calculates the share of submitted applications that reached an interview
      * @param applications List of job applications
      * @return Interview rate as percentage
      */
     private static Decimal calculateInterviewRate(List<Job_Application__c> applications) {
-        if (applications.isEmpty()) {
-            return 0;
-        }
-        
-        Integer interviewingCount = 0;
-        for (Job_Application__c app : applications) {
-            if (app.Status__c == 'Interviewing' || app.Status__c == 'Negotiating' || 
-                app.Status__c == 'Accepted') {
-                interviewingCount++;
-            }
-        }
-        
-        return (Decimal.valueOf(interviewingCount) / applications.size()) * 100;
+        return percentOfSubmitted(applications, INTERVIEW_STATUSES);
     }
     
     /**
-     * @description Calculates success rate percentage
+     * @description Calculates the share of submitted applications that were accepted
      * @param applications List of job applications
      * @return Success rate as percentage
      */
     private static Decimal calculateSuccessRate(List<Job_Application__c> applications) {
-        if (applications.isEmpty()) {
+        return percentOfSubmitted(applications, new Set<String>{ 'Accepted' });
+    }
+    
+    // Drafts can't lead to an interview yet, so counting them would understate the rates
+    private static Decimal percentOfSubmitted(List<Job_Application__c> applications, Set<String> statuses) {
+        Integer submitted = getSubmittedCount(applications);
+        if (submitted == 0) {
             return 0;
         }
         
-        Integer successCount = 0;
+        Integer matches = 0;
         for (Job_Application__c app : applications) {
-            if (app.Status__c == 'Accepted') {
-                successCount++;
+            if (statuses.contains(app.Status__c)) {
+                matches++;
             }
         }
-        
-        return (Decimal.valueOf(successCount) / applications.size()) * 100;
+        return (Decimal.valueOf(matches) / submitted) * 100;
     }
     
     /**
@@ -122,7 +142,10 @@ public with sharing class ApplicationAnalyticsService {
         
         // Convert to list format
         List<Map<String, Object>> breakdown = new List<Map<String, Object>>();
-        for (String status : statusCounts.keySet()) {
+        for (String status : STATUS_ORDER) {
+            if (!statusCounts.containsKey(status)) {
+                continue;
+            }
             breakdown.add(new Map<String, Object>{
                 'label' => status,
                 'count' => statusCounts.get(status)
@@ -176,12 +199,9 @@ public with sharing class ApplicationAnalyticsService {
             appsByStatus.get(status).add(app);
         }
         
-        // Define status order for pipeline
-        List<String> statusOrder = new List<String>{'Applied', 'Interviewing', 'Negotiating', 'Accepted', 'Closed'};
-        
         List<Map<String, Object>> pipeline = new List<Map<String, Object>>();
         
-        for (String status : statusOrder) {
+        for (String status : STATUS_ORDER) {
             List<Job_Application__c> statusApps = appsByStatus.get(status);
             if (statusApps == null) {
                 statusApps = new List<Job_Application__c>();
@@ -329,7 +349,8 @@ public with sharing class ApplicationAnalyticsService {
             metrics.put('totalApplications', applications.size());
             metrics.put('interviewRate', calculateInterviewRate(applications));
             metrics.put('successRate', calculateSuccessRate(applications));
-            metrics.put('averageResponseTime', calculateAverageResponseTime(applications));
+            // Response dates aren't tracked, so report "unknown" instead of an invented figure
+            metrics.put('averageResponseTime', null);
             
             return metrics;
             
@@ -340,14 +361,142 @@ public with sharing class ApplicationAnalyticsService {
     }
     
     /**
-     * @description Calculates average response time (placeholder implementation)
-     * @param applications List of job applications
-     * @return Average response time in days
+     * @description Gets the statistics shown on the job application dashboard
+     * @param timeframeDays Number of days to look back, or 'all' for no limit
+     * @return Map with totals, salary range, status counts and top companies
      */
-    private static Decimal calculateAverageResponseTime(List<Job_Application__c> applications) {
-        // This is a simplified implementation
-        // In a real scenario, you'd track when responses were received
-        return 7.5; // Placeholder: 7.5 days average
+    @AuraEnabled(cacheable=true)
+    public static Map<String, Object> getJobApplicationStats(String timeframeDays) {
+        try {
+            Datetime createdAfter = Datetime.newInstance(1900, 1, 1);
+            if (String.isNotBlank(timeframeDays) && timeframeDays != 'all') {
+                createdAfter = Datetime.now().addDays(-Integer.valueOf(timeframeDays));
+            }
+            
+            List<Job_Application__c> applications = [
+                SELECT Id, Company_Name__c, Status__c, Salary__c
+                FROM Job_Application__c
+                WHERE OwnerId = :UserInfo.getUserId()
+                AND CreatedDate >= :createdAfter
+            ];
+            
+            Map<String, Integer> statusCounts = new Map<String, Integer>();
+            Map<String, Integer> companyCounts = new Map<String, Integer>();
+            Integer interviews = 0;
+            
+            for (Job_Application__c app : applications) {
+                increment(statusCounts, app.Status__c);
+                if (String.isNotBlank(app.Company_Name__c)) {
+                    increment(companyCounts, app.Company_Name__c);
+                }
+                if (INTERVIEW_STATUSES.contains(app.Status__c)) {
+                    interviews++;
+                }
+            }
+            
+            Map<String, Object> stats = getSalaryAnalytics(applications);
+            stats.put('totalApplications', applications.size());
+            stats.put('activeApplications', getActiveApplicationsCount(applications));
+            stats.put('submittedApplications', getSubmittedCount(applications));
+            stats.put('interviewsScheduled', interviews);
+            stats.put('statusBreakdown', statusCounts);
+            stats.put('topCompanies', getTopCompanies(companyCounts, 5));
+            return stats;
+            
+        } catch (Exception e) {
+            System.debug(LoggingLevel.ERROR, 'Error in getJobApplicationStats: ' + e.getMessage());
+            throw new AuraHandledException('Failed to load dashboard statistics: ' + e.getMessage());
+        }
+    }
+    
+    /**
+     * @description Gets the current user's most recently updated applications
+     * @param limitCount Maximum records to return (default 5, max 50)
+     * @return List of job applications
+     */
+    @AuraEnabled(cacheable=true)
+    public static List<Job_Application__c> getRecentApplications(Integer limitCount) {
+        Integer recordLimit = limitCount == null || limitCount < 1 ? 5 : Math.min(limitCount, MAX_LIST_SIZE);
+        return [
+            SELECT Id, Name, Company_Name__c, Position_Title__c, Status__c, Salary__c, Application_Date__c
+            FROM Job_Application__c
+            WHERE OwnerId = :UserInfo.getUserId()
+            ORDER BY LastModifiedDate DESC
+            LIMIT :recordLimit
+        ];
+    }
+    
+    /**
+     * @description Gets open applications whose follow-up date is overdue or due within a week
+     * @return List of job applications, most overdue first
+     */
+    @AuraEnabled(cacheable=true)
+    public static List<Job_Application__c> getFollowUps() {
+        Date windowEnd = Date.today().addDays(FOLLOW_UP_WINDOW_DAYS);
+        return [
+            SELECT Id, Company_Name__c, Position_Title__c, Status__c, Follow_Up_Date__c
+            FROM Job_Application__c
+            WHERE OwnerId = :UserInfo.getUserId()
+            AND Follow_Up_Date__c != null
+            AND Follow_Up_Date__c <= :windowEnd
+            AND Status__c NOT IN ('Accepted', 'Closed')
+            ORDER BY Follow_Up_Date__c ASC
+            LIMIT 10
+        ];
+    }
+    
+    /**
+     * @description Gets open applications that have a salary, for comparing take-home pay
+     * @return List of job applications, most recently updated first
+     */
+    @AuraEnabled(cacheable=true)
+    public static List<Job_Application__c> getApplicationsWithSalary() {
+        return [
+            SELECT Id, Company_Name__c, Position_Title__c, Status__c, Salary__c
+            FROM Job_Application__c
+            WHERE OwnerId = :UserInfo.getUserId()
+            AND Salary__c > 0
+            AND Status__c NOT IN ('Accepted', 'Closed')
+            ORDER BY LastModifiedDate DESC
+            LIMIT :MAX_LIST_SIZE
+        ];
+    }
+    
+    private static void increment(Map<String, Integer> counts, String key) {
+        counts.put(key, counts.containsKey(key) ? counts.get(key) + 1 : 1);
+    }
+    
+    /**
+     * @description Picks the companies with the most applications
+     * @param companyCounts Application count per company
+     * @param maxCompanies Maximum companies to return
+     * @return List of name/count maps, highest count first
+     */
+    private static List<Map<String, Object>> getTopCompanies(Map<String, Integer> companyCounts, Integer maxCompanies) {
+        Map<Integer, List<String>> companiesByCount = new Map<Integer, List<String>>();
+        for (String company : companyCounts.keySet()) {
+            Integer count = companyCounts.get(company);
+            if (!companiesByCount.containsKey(count)) {
+                companiesByCount.put(count, new List<String>());
+            }
+            companiesByCount.get(count).add(company);
+        }
+        
+        List<Integer> counts = new List<Integer>(companiesByCount.keySet());
+        counts.sort();
+        
+        List<Map<String, Object>> topCompanies = new List<Map<String, Object>>();
+        for (Integer i = counts.size() - 1; i >= 0; i--) {
+            List<String> companies = companiesByCount.get(counts[i]);
+            companies.sort();
+            for (String company : companies) {
+                if (topCompanies.size() == maxCompanies) {
+                    return topCompanies;
+                }
+                topCompanies.add(new Map<String, Object>{ 'name' => company, 'count' => counts[i] });
+            }
+        }
+        return topCompanies;
     }
 
     /**

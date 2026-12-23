@@ -194,10 +194,10 @@ export default class SecurityGovernanceDashboard extends LightningElement {
         this.isLoading = true;
         
         try {
-            const reportData = await getComplianceReport({ reportType: 'SECURITY' });
+            await getComplianceReport({ reportType: 'SECURITY' });
             
             // Create and download report
-            this.generateReportFile(reportData);
+            this.generateReportFile();
             
             this.showToast('Success', 'Compliance report generated successfully', 'success');
             
@@ -281,8 +281,8 @@ export default class SecurityGovernanceDashboard extends LightningElement {
         // Additional processing of security data if needed
     }
     
-    generateReportFile(reportData) {
-        const reportContent = this.formatReportContent(reportData);
+    generateReportFile() {
+        const reportContent = this.formatReportContent();
         
         const blob = new Blob([reportContent], { type: 'text/plain' });
         const url = window.URL.createObjectURL(blob);
@@ -293,7 +293,7 @@ export default class SecurityGovernanceDashboard extends LightningElement {
         window.URL.revokeObjectURL(url);
     }
     
-    formatReportContent(reportData) {
+    formatReportContent() {
         let content = 'SECURITY & COMPLIANCE REPORT\n';
         content += '================================\n\n';
         content += `Generated: ${new Date().toLocaleString()}\n`;

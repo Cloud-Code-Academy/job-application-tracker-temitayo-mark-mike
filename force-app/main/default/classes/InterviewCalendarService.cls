@@ -17,6 +17,7 @@ public inherited sharing class InterviewCalendarService {
                    Description, What.Name, WhatId
             FROM Event
             WHERE StartDateTime >= :Datetime.now()
+              AND (What.Type = 'Job_Application__c' OR Subject LIKE '%interview%')
               AND OwnerId = :UserInfo.getUserId()
             ORDER BY StartDateTime ASC
             LIMIT 50
@@ -42,6 +43,7 @@ public inherited sharing class InterviewCalendarService {
             FROM Event
             WHERE StartDateTime < :Datetime.now()
               AND StartDateTime >= :Datetime.now().addDays(-30)
+              AND (What.Type = 'Job_Application__c' OR Subject LIKE '%interview%')
               AND OwnerId = :UserInfo.getUserId()
             ORDER BY StartDateTime DESC
             LIMIT 20
@@ -51,6 +53,37 @@ public inherited sharing class InterviewCalendarService {
             interviews.add(new InterviewEvent(evt));
         }
         return interviews;
+    }
+
+    /**
+     * Finds events on the current user's calendar that overlap a proposed time slot.
+     * All events count as conflicts, not just interviews.
+     * @param startTime Proposed start
+     * @param endTime Proposed end
+     * @return Overlapping events, earliest first (empty when the slot is free)
+     */
+    @AuraEnabled
+    public static List<InterviewEvent> findConflicts(Datetime startTime, Datetime endTime) {
+        if (startTime == null || endTime == null || endTime <= startTime) {
+            AuraHandledException error = new AuraHandledException('Enter a start time that is before the end time.');
+            error.setMessage('Enter a start time that is before the end time.');
+            throw error;
+        }
+
+        List<InterviewEvent> conflicts = new List<InterviewEvent>();
+        for (Event evt : [
+            SELECT Id, Subject, StartDateTime, EndDateTime, Location,
+                   Description, What.Name, WhatId
+            FROM Event
+            WHERE OwnerId = :UserInfo.getUserId()
+              AND StartDateTime < :endTime
+              AND EndDateTime > :startTime
+            ORDER BY StartDateTime ASC
+            LIMIT 20
+        ]) {
+            conflicts.add(new InterviewEvent(evt));
+        }
+        return conflicts;
     }
 
     /**

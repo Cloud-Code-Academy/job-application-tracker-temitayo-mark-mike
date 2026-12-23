@@ -40,11 +40,11 @@ Trigger → TriggerHandler → Service classes → LWC (via @AuraEnabled/@wire)
 
 | Component | Purpose |
 |-----------|---------|
-| `jobTrackerHomePage` | App landing page with hero, animated counters, pipeline viz |
+| `jobTrackerHomePage` | App landing page: key numbers, upcoming interviews and follow-ups, pipeline |
 | `jobApplicationDashboard` | Main dashboard with metrics and application list |
-| `salaryCalculator` | Interactive salary/tax calculator (wired to TaxConfigurationService) |
-| `calendarIntegration` | Interview scheduling with conflict detection |
-| `applicationAnalyticsDashboard` | Application pipeline analytics with Kanban board |
+| `salaryCalculator` | Take-home pay calculator with offer comparison (rates from TaxConfigurationService) |
+| `calendarIntegration` | Interview scheduling, checked against the user's Salesforce calendar |
+| `applicationAnalyticsDashboard` | Analytics and a drag-and-drop Kanban board that updates status |
 | `interviewFeedbackCollector` | Feedback entry form with competency ratings |
 | `mobileFeedbackCapture` | Mobile-optimized feedback capture |
 | `performanceDashboard` | Chart.js analytics dashboard |
@@ -54,6 +54,8 @@ Trigger → TriggerHandler → Service classes → LWC (via @AuraEnabled/@wire)
 | `integrationDeploymentDashboard` | Deployment status monitor |
 | `performanceOptimizationDashboard` | Performance metrics viewer |
 | `documentationViewer` | In-app documentation with sidebar navigation |
+
+Shared modules (not placed on pages): `theme` (CSS, `@import 'c/theme'`) and `jobUtils` (status rules, formatting, time zones, errors).
 
 ## Commands
 
@@ -70,6 +72,12 @@ npm run test:unit
 # Lint
 npm run lint
 
+# Compile every LWC and check its Apex, field and component references
+npm run validate:lwc
+
+# Lint + validate + Jest (what CI runs)
+npm run verify
+
 # Open org
 sf org open --target-org myCapstoneOrg
 ```
@@ -80,14 +88,9 @@ sf org open --target-org myCapstoneOrg
 - **Default Org:** `myCapstoneOrg` (capstone@taju.com)
 - **Scratch Org:** `cloud-code-scratch` (expires periodically)
 
-## Known Pre-Existing Issues
+## Known Gaps
 
-These exist in the codebase but are NOT regressions from recent work:
-
-- `Job_Application_Workflow.flow-meta.xml` — duplicate `actionCalls` element (XML parse error)
-- `Job_Application_Manager.permissionset-meta.xml` — references required field incorrectly
-- `jobApplicationDashboard.html` — inline ternary syntax not supported by LWC compiler on server
-- Several Apex classes have compilation errors: `AutomatedReportService`, `CompanyDataServiceTest`, `JobApplicationCleanupBatch`, `JobApplicationEnrichmentQueue`
+See `docs/project/KNOWN_GAPS.md`: unfinished code excluded via `.forceignore`, dashboards with simulated data, and the draft flow.
 
 ## Documentation
 
@@ -107,6 +110,9 @@ See `MODERNIZATION_CHANGELOG.md` at root for the full history of recent upgrades
 - **Sharing:** All service classes use `inherited sharing` (inherits caller's sharing context)
 - **API auth:** Named Credentials only — never hard-code API keys
 - **LWC reactivity:** No `@track` on properties (reactive by default since API 48.0)
-- **LWC UI pattern:** Feature pages use custom container + gradient page-header + `lightning-icon` (no emojis)
+- **LWC UI pattern:** Import `c/theme` and use its `page`, `page-header`, `card`, `stats`, `rows` and `badge` classes; `lightning-icon`, no emojis
 - **Testing:** Test classes follow `*Test.cls` naming; use `TestDataFactory` for test data
-- **Tax config:** Managed via `Tax_Configuration__mdt` — not hard-coded
+- **Tax config:** Managed via `Tax_Configuration__mdt`, used by both the calculator and `SalaryCalculationService`. Fallbacks live in `TaxConfigurationService.cls` and `salaryCalculator/taxMath.js`
+- **Dates and times:** Use the `c/jobUtils` helpers. They apply the user's Salesforce time zone and avoid the off-by-one-day bug with Date fields
+- **Status rules:** `canMoveStatus` in `c/jobUtils` mirrors the `Status_Progression_Validation` rule; change them together
+- **LWC state:** Replace arrays and objects instead of mutating them (`this.items = [...this.items, x]`); without `@track`, mutations don't re-render

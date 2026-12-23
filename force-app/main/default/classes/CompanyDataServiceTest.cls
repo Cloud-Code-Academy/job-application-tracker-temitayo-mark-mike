@@ -60,7 +60,7 @@ public inherited sharing class CompanyDataServiceTest {
             '      "review_count": 15000\n' +
             '    }\n' +
             '  }\n' +
-            '}';\n        
+            '}';        
         Test.setMock(HttpCalloutMock.class, new MockHttpResponseGenerator(200, mockResponse));
         
         CompanyDataService service = new CompanyDataService();
@@ -89,7 +89,7 @@ public inherited sharing class CompanyDataServiceTest {
             '    "headquarters": "Redmond, WA",\n' +
             '    "employee_count": 221000\n' +
             '  }\n' +
-            '}';\n        
+            '}';        
         Test.setMock(HttpCalloutMock.class, new MockHttpResponseGenerator(200, mockResponse));
         
         CompanyDataService service = new CompanyDataService();
@@ -118,7 +118,7 @@ public inherited sharing class CompanyDataServiceTest {
             '      "work_life_balance": 4.2\n' +
             '    }\n' +
             '  }\n' +
-            '}';\n        
+            '}';        
         Test.setMock(HttpCalloutMock.class, new MockHttpResponseGenerator(200, mockResponse));
         
         Job_Application__c jobApp = [SELECT Id FROM Job_Application__c WHERE Company_Name__c = 'Salesforce' LIMIT 1];
@@ -145,7 +145,7 @@ public inherited sharing class CompanyDataServiceTest {
             '    "size": "Medium",\n' +
             '    "employee_count": 5000\n' +
             '  }\n' +
-            '}';\n        
+            '}';        
         Test.setMock(HttpCalloutMock.class, new MockHttpResponseGenerator(200, mockResponse));
         
         List<Job_Application__c> jobApps = [SELECT Id FROM Job_Application__c LIMIT 2];
@@ -213,7 +213,7 @@ public inherited sharing class CompanyDataServiceTest {
             '    "name": "Example Corp",\n' +
             '    "industry": "Technology"\n' +
             '  }\n' +
-            '}';\n        
+            '}';        
         Test.setMock(HttpCalloutMock.class, new MockHttpResponseGenerator(200, mockResponse));
         
         CompanyDataService service = new CompanyDataService();

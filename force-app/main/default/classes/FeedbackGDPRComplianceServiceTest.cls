@@ -54,8 +54,7 @@ private inherited sharing class FeedbackGDPRComplianceServiceTest {
             Recommendation__c = 'Hire',
             Feedback_Source__c = 'Self',
             Is_Confidential__c = true,
-            Feedback_Status__c = 'Submitted',
-            OwnerId = testUser.Id
+            Feedback_Status__c = 'Submitted'
         );
         testFeedbacks.add(feedback1);
         
@@ -75,8 +74,7 @@ private inherited sharing class FeedbackGDPRComplianceServiceTest {
             Recommendation__c = 'Maybe',
             Feedback_Source__c = 'Interviewer',
             Is_Confidential__c = false,
-            Feedback_Status__c = 'Submitted',
-            OwnerId = testUser.Id
+            Feedback_Status__c = 'Submitted'
         );
         testFeedbacks.add(feedback2);
         
@@ -417,8 +415,7 @@ private inherited sharing class FeedbackGDPRComplianceServiceTest {
                 Strengths__c = 'Bulk strengths ' + i,
                 Areas_For_Improvement__c = 'Bulk improvements ' + i,
                 Is_Confidential__c = Math.mod(i, 2) == 0,
-                Feedback_Status__c = 'Submitted',
-                OwnerId = bulkTestUser.Id
+                Feedback_Status__c = 'Submitted'
             );
             bulkFeedbacks.add(feedback);
         }

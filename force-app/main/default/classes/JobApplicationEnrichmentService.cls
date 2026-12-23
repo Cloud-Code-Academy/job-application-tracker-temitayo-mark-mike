@@ -211,7 +211,7 @@ public inherited sharing class JobApplicationEnrichmentService {
             AND Notes__c LIKE '%SALARY BENCHMARK ANALYSIS%'
         ];
         
-        stats.put('totalJobApplications', [SELECT COUNT() FROM Job_Application__c WHERE LastModifiedDate >= :cutoffTime][0].get('expr0'));
+        stats.put('totalJobApplications', [SELECT COUNT() FROM Job_Application__c WHERE LastModifiedDate >= :cutoffTime]);
         stats.put('companyDataEnrichments', enrichedApps.size());
         stats.put('salaryBenchmarkEnrichments', salaryEnrichedApps.size());
         stats.put('enrichmentRate', calculateEnrichmentRate(enrichedApps.size(), (Integer) stats.get('totalJobApplications')));

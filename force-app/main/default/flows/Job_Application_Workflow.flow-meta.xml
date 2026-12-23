@@ -22,11 +22,12 @@
         <connector>
             <targetReference>Check_Application_Status</targetReference>
         </connector>
+        <filterFormula>OR(ISNEW(), ISCHANGED({!$Record.Status__c}))</filterFormula>
         <object>Job_Application__c</object>
         <recordTriggerType>CreateAndUpdate</recordTriggerType>
         <triggerType>RecordAfterSave</triggerType>
     </start>
-    <status>Active</status>
+    <status>Draft</status>
     
     <!-- Decision: Check Application Status -->
     <decisions>
@@ -34,9 +35,6 @@
         <label>Check Application Status</label>
         <locationX>50</locationX>
         <locationY>150</locationY>
-        <defaultConnector>
-            <targetReference>End_Flow</targetReference>
-        </defaultConnector>
         <defaultConnectorLabel>Other Status</defaultConnectorLabel>
         <rules>
             <name>Status_Applied</name>
@@ -319,9 +317,6 @@
         <locationY>450</locationY>
         <actionName>emailSimple</actionName>
         <actionType>emailSimple</actionType>
-        <connector>
-            <targetReference>End_Flow</targetReference>
-        </connector>
         <inputParameters>
             <name>emailAddresses</name>
             <value>
@@ -357,9 +352,6 @@ Good luck with your application!</stringValue>
         <locationY>450</locationY>
         <actionName>emailSimple</actionName>
         <actionType>emailSimple</actionType>
-        <connector>
-            <targetReference>End_Flow</targetReference>
-        </connector>
         <inputParameters>
             <name>emailAddresses</name>
             <value>
@@ -401,9 +393,6 @@ You've got this!</stringValue>
         <locationY>450</locationY>
         <actionName>emailSimple</actionName>
         <actionType>emailSimple</actionType>
-        <connector>
-            <targetReference>End_Flow</targetReference>
-        </connector>
         <inputParameters>
             <name>emailAddresses</name>
             <value>
@@ -445,9 +434,6 @@ Best of luck with your negotiations!</stringValue>
         <locationY>450</locationY>
         <actionName>emailSimple</actionName>
         <actionType>emailSimple</actionType>
-        <connector>
-            <targetReference>End_Flow</targetReference>
-        </connector>
         <inputParameters>
             <name>emailAddresses</name>
             <value>
@@ -507,31 +493,4 @@ Wishing you great success in your new position!</stringValue>
         <expression>TODAY() + 3</expression>
     </formulas>
     
-    <!-- End Flow -->
-    <actionCalls>
-        <name>End_Flow</name>
-        <label>End Flow</label>
-        <locationX>300</locationX>
-        <locationY>600</locationY>
-        <actionName>emailSimple</actionName>
-        <actionType>emailSimple</actionType>
-        <inputParameters>
-            <name>emailAddresses</name>
-            <value>
-                <stringValue>noreply@example.com</stringValue>
-            </value>
-        </inputParameters>
-        <inputParameters>
-            <name>emailSubject</name>
-            <value>
-                <stringValue>Workflow Complete</stringValue>
-            </value>
-        </inputParameters>
-        <inputParameters>
-            <name>emailBody</name>
-            <value>
-                <stringValue>Job application workflow completed.</stringValue>
-            </value>
-        </inputParameters>
-    </actionCalls>
 </Flow>

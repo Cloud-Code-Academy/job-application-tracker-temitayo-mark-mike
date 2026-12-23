@@ -59,6 +59,11 @@
 
 .nav-item {
     display: flex;
+    width: 100%;
+    border: 0;
+    background: none;
+    font-family: inherit;
+    text-align: left;
     align-items: center;
     gap: 0.5rem;
     padding: 0.625rem 1.25rem;
@@ -68,6 +73,11 @@
     cursor: pointer;
     transition: all 0.15s ease;
     border-left: 3px solid transparent;
+}
+
+.nav-item:focus-visible {
+    outline: 2px solid #1d4ed8;
+    outline-offset: -2px;
 }
 
 .nav-item:hover {
@@ -146,6 +156,7 @@
     }
 
     .nav-item {
+        width: auto;
         border-left: none;
         border-bottom: 3px solid transparent;
         white-space: nowrap;

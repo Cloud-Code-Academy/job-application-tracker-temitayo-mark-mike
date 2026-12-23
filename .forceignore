@@ -10,3 +10,23 @@ package.xml
 
 # LWC Jest
 **/__tests__/**
+
+# Interview Feedback classes that have never compiled: they call service methods, fields and
+# objects that don't exist in this project (e.g. Interview_Notes__c, validateAccessibility).
+# One non-compiling class fails an entire deployment, so they are excluded until they are
+# either finished or removed. See docs/project/KNOWN_GAPS.md.
+**/FeedbackQueryOptimizationService.cls*
+**/FeedbackQueryOptimizationServiceTest.cls*
+**/InterviewFeedbackAccessibilityTest.cls*
+**/InterviewFeedbackComprehensiveTest.cls*
+**/InterviewFeedbackDataMigration.cls*
+**/InterviewFeedbackDeploymentValidation.cls*
+**/InterviewFeedbackErrorHandlingTest.cls*
+**/InterviewFeedbackIntegrationTest.cls*
+**/InterviewFeedbackLoadTest.cls*
+**/InterviewFeedbackMigrationBatch.cls*
+**/InterviewFeedbackPerformanceTest.cls*
+
+# Unfinished components: their Apex methods don't exist or have different signatures.
+**/lwc/mobileFeedbackCapture/**
+**/lwc/performanceDashboard/**

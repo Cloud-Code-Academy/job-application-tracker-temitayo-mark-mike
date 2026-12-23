@@ -272,7 +272,7 @@
 
             <!-- Action Buttons -->
             <div class="slds-grid slds-wrap slds-gutters slds-m-bottom_large">
-                <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-5">
+                <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-4">
                     <lightning-button
                         variant="brand"
                         label="Run Health Check"
@@ -281,7 +281,7 @@
                         class="action-button">
                     </lightning-button>
                 </div>
-                <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-5">
+                <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-4">
                     <lightning-button
                         variant="neutral"
                         label="Run Integration Tests"
@@ -290,7 +290,7 @@
                         class="action-button">
                     </lightning-button>
                 </div>
-                <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-5">
+                <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-4">
                     <lightning-button
                         variant="neutral"
                         label="Validate Deployment"
@@ -299,22 +299,13 @@
                         class="action-button">
                     </lightning-button>
                 </div>
-                <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-5">
+                <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-4">
                     <lightning-button
                         variant="neutral"
                         label="Generate Report"
                         onclick={handleGenerateReport}
                         disabled={isLoading}
                         class="action-button">
-                    </lightning-button>
-                </div>
-                <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-5">
-                    <lightning-button
-                        variant="success"
-                        label="Deploy to Production"
-                        onclick={handleDeployToProduction}
-                        disabled={isDeployDisabled}
-                        class="action-button deploy-button">
                     </lightning-button>
                 </div>
             </div>

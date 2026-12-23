@@ -694,8 +694,8 @@ public inherited sharing class FeedbackAnalyticsService {
      */
     public class FeedbackDateComparator implements Comparator<Interview_Feedback__c> {
         public Integer compare(Interview_Feedback__c f1, Interview_Feedback__c f2) {
-            Date date1 = f1.Interview_Date__c != null ? f1.Interview_Date__c : f1.CreatedDate.date();
-            Date date2 = f2.Interview_Date__c != null ? f2.Interview_Date__c : f2.CreatedDate.date();
+            Datetime date1 = f1.Interview_Date__c != null ? f1.Interview_Date__c : f1.CreatedDate;
+            Datetime date2 = f2.Interview_Date__c != null ? f2.Interview_Date__c : f2.CreatedDate;
             
             if (date1 == date2) return 0;
             if (date1 > date2) return 1;

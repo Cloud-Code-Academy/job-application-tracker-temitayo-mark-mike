@@ -1,170 +1,150 @@
 <template>
-    <div class="calc-container">
-        <!-- Page Header -->
-        <div class="page-header">
-            <div class="header-content">
+    <div class="page">
+        <header class="page-header">
+            <div>
                 <h1 class="page-title">
-                    <lightning-icon icon-name="utility:moneybag" size="medium" class="header-icon"></lightning-icon>
+                    <lightning-icon icon-name="utility:moneybag" size="small" class="header-icon"></lightning-icon>
                     Salary Calculator
                 </h1>
-                <p class="page-subtitle">Estimate your take-home pay with real-time tax calculations</p>
+                <p class="page-subtitle">See what an offer pays after federal tax</p>
             </div>
             <div class="header-actions">
+                <lightning-button label="Reset" onclick={handleReset}></lightning-button>
                 <lightning-button
-                    variant="neutral"
-                    label="Reset"
-                    icon-name="utility:refresh"
-                    onclick={handleReset}>
-                </lightning-button>
-                <template if:true={recordId}>
-                    <lightning-button
-                        variant="brand"
-                        label="Save to Record"
-                        icon-name="utility:save"
-                        onclick={handleSaveToRecord}
-                        disabled={isCalculating}
-                        class="slds-m-left_small">
-                    </lightning-button>
-                </template>
+                    lwc:if={recordId}
+                    variant="brand"
+                    label="Save to application"
+                    onclick={handleSave}
+                    disabled={cannotSave}
+                ></lightning-button>
             </div>
+        </header>
+
+        <section class="card inputs">
+            <lightning-input
+                class="salary"
+                type="number"
+                label="Annual salary"
+                value={salaryValue}
+                formatter="currency"
+                step="any"
+                min="0"
+                placeholder="e.g. 95000"
+                onchange={handleSalaryChange}
+            ></lightning-input>
+            <lightning-input
+                lwc:if={isComparing}
+                class="other-salary"
+                type="number"
+                label="Other offer: annual salary"
+                value={otherSalaryValue}
+                formatter="currency"
+                step="any"
+                min="0"
+                placeholder="e.g. 105000"
+                onchange={handleOtherSalaryChange}
+            ></lightning-input>
+            <lightning-button label={compareLabel} onclick={handleToggleCompare}></lightning-button>
+        </section>
+
+        <p lwc:if={error} class="message message-error" role="alert">{error}</p>
+
+        <div lwc:if={showPrompt} class="card empty">
+            <p>Enter a salary to see your take-home pay.</p>
         </div>
 
-        <div class="calc-body">
-            <!-- Input Section -->
-            <div class="input-section">
-                <div class="slds-grid slds-wrap slds-gutters">
-                    <div class="slds-col slds-size_1-of-1 slds-medium-size_2-of-3">
-                        <lightning-input
-                            type="number"
-                            label="Annual Gross Salary"
-                            value={salary}
-                            onchange={handleSalaryChange}
-                            formatter="currency"
-                            step="1000"
-                            min="0"
-                            max="10000000"
-                            placeholder="Enter annual salary..."
-                            class="salary-input">
-                        </lightning-input>
-                    </div>
-                    <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-3">
-                        <lightning-radio-group
-                            name="calculationMethod"
-                            label="Calculation Method"
-                            options={calculationMethods}
-                            value={selectedMethod}
-                            onchange={handleMethodChange}
-                            type="button">
-                        </lightning-radio-group>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Loading -->
-            <template if:true={isCalculating}>
-                <div class="loading-section">
-                    <lightning-spinner alternative-text="Calculating..." size="small"></lightning-spinner>
-                </div>
-            </template>
-
-            <!-- Error -->
-            <template if:true={calculationError}>
-                <div class="error-banner">
-                    <lightning-icon icon-name="utility:warning" size="small" variant="error"></lightning-icon>
-                    <span>{calculationError}</span>
-                </div>
-            </template>
-
-            <!-- Results -->
-            <template if:false={calculationError}>
-                <!-- Tax Breakdown -->
-                <div class="section-card">
-                    <h2 class="section-title">
-                        <lightning-icon icon-name="utility:trending" size="x-small" class="section-icon"></lightning-icon>
-                        Tax Deductions
-                    </h2>
-                    <div class="tax-grid">
-                        <div class="tax-card tax-federal">
-                            <div class="tax-icon-wrap">
-                                <lightning-icon icon-name="custom:custom17" size="small"></lightning-icon>
-                            </div>
-                            <div class="tax-info">
-                                <span class="tax-label">Federal Tax</span>
-                                <span class="tax-amount">{formattedFederalTax}</span>
-                                <span class="tax-pct">{federalTaxPercentage}% of gross</span>
-                            </div>
+        <div lwc:if={hasResult} class="two-column">
+            <section class="card">
+                <h2 class="card-title">Take-home pay</h2>
+                <p class="headline">{takeHome.year}</p>
+                <p class="card-note">per year</p>
+                <dl class="periods">
+                    <template for:each={takeHome.others} for:item="period">
+                        <div key={period.label}>
+                            <dt class="stat-label">{period.label}</dt>
+                            <dd>{period.value}</dd>
                         </div>
-                        <div class="tax-card tax-ss">
-                            <div class="tax-icon-wrap">
-                                <lightning-icon icon-name="standard:people" size="small"></lightning-icon>
-                            </div>
-                            <div class="tax-info">
-                                <span class="tax-label">Social Security</span>
-                                <span class="tax-amount">{formattedSocialSecurityTax}</span>
-                                <span class="tax-pct">{socialSecurityPercentage}% of gross</span>
-                            </div>
-                        </div>
-                        <div class="tax-card tax-medicare">
-                            <div class="tax-icon-wrap">
-                                <lightning-icon icon-name="standard:healthcare_facility" size="small"></lightning-icon>
-                            </div>
-                            <div class="tax-info">
-                                <span class="tax-label">Medicare</span>
-                                <span class="tax-amount">{formattedMedicareTax}</span>
-                                <span class="tax-pct">{medicarePercentage}% of gross</span>
-                            </div>
-                        </div>
-                        <div class="tax-card tax-total">
-                            <div class="tax-icon-wrap">
-                                <lightning-icon icon-name="utility:chart" size="small"></lightning-icon>
-                            </div>
-                            <div class="tax-info">
-                                <span class="tax-label">Total Taxes</span>
-                                <span class="tax-amount tax-total-value">{formattedTotalTax}</span>
-                                <span class="tax-pct">{totalTaxPercentage}% effective rate</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Take-Home Pay -->
-                <div class="section-card take-home-section">
-                    <h2 class="section-title">
-                        <lightning-icon icon-name="utility:success" size="x-small" class="section-icon"></lightning-icon>
-                        Your Take-Home Pay
-                    </h2>
-                    <div class="take-home-grid">
-                        <div class="take-home-card primary">
-                            <span class="take-home-label">Per Year</span>
-                            <span class="take-home-value">{formattedYearlyTakeHome}</span>
-                        </div>
-                        <div class="take-home-card">
-                            <span class="take-home-label">Per Month</span>
-                            <span class="take-home-value">{formattedMonthlyTakeHome}</span>
-                        </div>
-                        <div class="take-home-card">
-                            <span class="take-home-label">Bi-Weekly</span>
-                            <span class="take-home-value">{formattedBiWeeklyTakeHome}</span>
-                        </div>
-                        <div class="take-home-card">
-                            <span class="take-home-label">Per Week</span>
-                            <span class="take-home-value">{formattedWeeklyTakeHome}</span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Config Source -->
-                <div class="config-info">
-                    <template if:true={isClientSideCalculation}>
-                        <lightning-icon icon-name="utility:sparkle" size="xx-small"></lightning-icon>
-                        Real-time estimate using {taxConfigSource} tax rates
                     </template>
-                    <template if:false={isClientSideCalculation}>
-                        <lightning-icon icon-name="utility:check" size="xx-small"></lightning-icon>
-                        Server-side calculation using {taxConfigSource} tax rates
+                </dl>
+            </section>
+
+            <section class="card">
+                <h2 class="card-title">Where your salary goes</h2>
+                <div class="stack" aria-hidden="true">
+                    <template for:each={breakdown} for:item="part">
+                        <div key={part.key} class={part.segmentClass} style={part.style} title={part.title}></div>
+                    </template>
+                </div>
+                <table>
+                    <thead class="slds-assistive-text">
+                        <tr>
+                            <th scope="col">Part</th>
+                            <th scope="col">Amount</th>
+                            <th scope="col">Share of salary</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <template for:each={breakdown} for:item="part">
+                            <tr key={part.key}>
+                                <th scope="row"><span class={part.swatchClass}></span>{part.label}</th>
+                                <td>{part.value}</td>
+                                <td>{part.percent}</td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </section>
+        </div>
+
+        <section lwc:if={showComparisonCard} class="card comparison">
+            <h2 class="card-title">Compare take-home pay</h2>
+            <template lwc:if={hasChoices}>
+                <p class="card-note">Pick up to 4 of your open applications.</p>
+                <div class="choices" role="group" aria-label="Applications to compare">
+                    <template for:each={choices} for:item="choice">
+                        <button
+                            key={choice.id}
+                            type="button"
+                            class={choice.className}
+                            aria-pressed={choice.pressed}
+                            disabled={choice.disabled}
+                            data-id={choice.id}
+                            onclick={handleChoice}
+                        >
+                            {choice.label}
+                        </button>
                     </template>
                 </div>
             </template>
-        </div>
+            <div lwc:if={showComparison} class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Offer</th>
+                            <th scope="col">Salary</th>
+                            <th scope="col">Take-home per year</th>
+                            <th scope="col">Take-home per month</th>
+                            <th scope="col">Compared with the highest</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <template for:each={comparison} for:item="offer">
+                            <tr key={offer.id}>
+                                <th scope="row">
+                                    <span class="offer-name">{offer.name}</span>
+                                    <span lwc:if={offer.detail} class="row-detail">{offer.detail}</span>
+                                </th>
+                                <td>{offer.salary}</td>
+                                <td>{offer.year}</td>
+                                <td>{offer.month}</td>
+                                <td>{offer.gap}</td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <p class="card-note">{ratesNote}</p>
     </div>
 </template>

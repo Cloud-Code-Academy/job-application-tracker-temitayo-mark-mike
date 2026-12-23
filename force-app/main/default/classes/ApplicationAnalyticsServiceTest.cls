@@ -105,7 +105,7 @@ public inherited sharing class ApplicationAnalyticsServiceTest {
         // Verify pipeline data
         List<Object> pipeline = (List<Object>)analytics.get('pipeline');
         System.assertNotEquals(null, pipeline, 'Pipeline should not be null');
-        System.assertEquals(5, pipeline.size(), 'Pipeline should have 5 stages');
+        System.assertEquals(7, pipeline.size(), 'Pipeline should have every status');
         
         // Verify salary analytics
         System.assert(analytics.containsKey('averageSalary'), 'Should contain average salary');
@@ -275,9 +275,9 @@ public inherited sharing class ApplicationAnalyticsServiceTest {
         List<Object> pipeline = (List<Object>)analytics.get('pipeline');
         
         // Verify pipeline structure
-        System.assertEquals(5, pipeline.size(), 'Pipeline should have 5 stages');
+        System.assertEquals(7, pipeline.size(), 'Pipeline should have every status');
         
-        List<String> expectedStages = new List<String>{'Applied', 'Interviewing', 'Negotiating', 'Accepted', 'Closed'};
+        List<String> expectedStages = new List<String>{'Saved', 'Applying', 'Applied', 'Interviewing', 'Negotiating', 'Accepted', 'Closed'};
         
         for (Integer i = 0; i < pipeline.size(); i++) {
             Map<String, Object> stage = (Map<String, Object>)pipeline[i];
@@ -315,6 +315,100 @@ public inherited sharing class ApplicationAnalyticsServiceTest {
             System.assert(firstActivity.containsKey('subtitle'), 'Activity should have subtitle');
             System.assert(firstActivity.containsKey('status'), 'Activity should have status');
             System.assert(firstActivity.containsKey('lastModified'), 'Activity should have lastModified');
+        }
+    }
+    
+    /**
+     * @description Test dashboard statistics
+     */
+    @isTest
+    static void testGetJobApplicationStats() {
+        Test.startTest();
+        Map<String, Object> allTime = ApplicationAnalyticsService.getJobApplicationStats('all');
+        Map<String, Object> lastWeek = ApplicationAnalyticsService.getJobApplicationStats('7');
+        Test.stopTest();
+        
+        System.assertEquals(12, (Integer)allTime.get('totalApplications'), 'Should count every application');
+        System.assertEquals(12, (Integer)lastWeek.get('totalApplications'), 'Records created today fall in the last 7 days');
+        System.assertEquals(5, (Integer)allTime.get('interviewsScheduled'), 'Interviewing + Negotiating + Accepted');
+        Map<String, Integer> statusCounts = (Map<String, Integer>)allTime.get('statusBreakdown');
+        System.assertEquals(5, statusCounts.get('Applied'), 'Should count applications per status');
+        System.assertEquals(5, ((List<Map<String, Object>>)allTime.get('topCompanies')).size(), 'Should cap top companies');
+    }
+    
+    /**
+     * @description Test an invalid timeframe is reported as a handled error
+     */
+    @isTest
+    static void testGetJobApplicationStatsInvalidTimeframe() {
+        try {
+            ApplicationAnalyticsService.getJobApplicationStats('soon');
+            System.assert(false, 'Should reject a non-numeric timeframe');
+        } catch (AuraHandledException e) {
+            System.assertNotEquals(null, e, 'Should throw a handled exception');
+        }
+    }
+    
+    /**
+     * @description Test recent applications respects the limit
+     */
+    @isTest
+    static void testGetRecentApplications() {
+        System.assertEquals(3, ApplicationAnalyticsService.getRecentApplications(3).size(), 'Should respect the limit');
+        System.assertEquals(5, ApplicationAnalyticsService.getRecentApplications(null).size(), 'Should default to 5');
+    }
+    
+    /**
+     * @description Test follow-ups include overdue and upcoming open applications only
+     */
+    @isTest
+    static void testGetFollowUps() {
+        List<Job_Application__c> applied = [SELECT Id FROM Job_Application__c WHERE Status__c = 'Applied' LIMIT 3];
+        Job_Application__c closed = [SELECT Id FROM Job_Application__c WHERE Status__c = 'Closed' LIMIT 1];
+        applied[0].Follow_Up_Date__c = Date.today().addDays(3);
+        applied[1].Follow_Up_Date__c = Date.today().addDays(-2);
+        applied[2].Follow_Up_Date__c = Date.today().addDays(30);
+        closed.Follow_Up_Date__c = Date.today();
+        update new List<Job_Application__c>{ applied[0], applied[1], applied[2], closed };
+        
+        List<Job_Application__c> followUps = ApplicationAnalyticsService.getFollowUps();
+        
+        System.assertEquals(2, followUps.size(), 'Should skip closed and far-off follow-ups');
+        System.assertEquals(applied[1].Id, followUps[0].Id, 'Most overdue should come first');
+    }
+    
+    /**
+     * @description Test drafts don't lower the interview and success rates
+     */
+    @isTest
+    static void testRatesIgnoreDrafts() {
+        Decimal before = (Decimal)ApplicationAnalyticsService.getApplicationAnalytics().get('interviewRate');
+        insert new List<Job_Application__c>{
+            new Job_Application__c(Company_Name__c = 'Draft 1', Position_Title__c = 'Developer', Status__c = 'Saved'),
+            new Job_Application__c(Company_Name__c = 'Draft 2', Position_Title__c = 'Developer', Status__c = 'Applying')
+        };
+        
+        Map<String, Object> analytics = ApplicationAnalyticsService.getApplicationAnalytics();
+        
+        System.assertEquals(14, (Integer)analytics.get('totalApplications'), 'Drafts still count towards the total');
+        System.assertEquals(12, (Integer)analytics.get('submittedApplications'), 'Drafts are not submitted');
+        System.assertEquals(before, (Decimal)analytics.get('interviewRate'), 'Drafts should not change the rate');
+    }
+    
+    /**
+     * @description Test only open applications with a salary can be compared
+     */
+    @isTest
+    static void testGetApplicationsWithSalary() {
+        Job_Application__c noSalary = [SELECT Id FROM Job_Application__c WHERE Status__c = 'Applied' LIMIT 1];
+        noSalary.Salary__c = null;
+        update noSalary;
+        
+        List<Job_Application__c> applications = ApplicationAnalyticsService.getApplicationsWithSalary();
+        
+        System.assertEquals(8, applications.size(), '4 Applied, 3 Interviewing and 1 Negotiating');
+        for (Job_Application__c app : applications) {
+            System.assert(app.Salary__c > 0, 'Each needs a salary to compare');
         }
     }
 }
