@@ -11,6 +11,7 @@
 **Fixed**
 - `npm ci` failed on conflicting dependencies, so lint and Jest could not run. Both now run in CI on every pull request.
 - Saved records used 2023 tax rates while the calculator used 2025. Both now read the same metadata, updated for 2026.
+- Missing or invalid tax settings now fall back to the complete set of defaults, so years are never mixed and tax is never understated.
 - "Check Availability" returned random results. It now checks the user's Salesforce calendar.
 - `jobApplicationDashboard` could not compile and called Apex methods that didn't exist.
 - Saved and Applying applications were missing from the Kanban board and CSV export.

@@ -62,6 +62,17 @@ describe('taxMath', () => {
         });
     });
 
+    // JobApplicationTriggerTest.testTriggerAgreesWithSalaryCalculator asserts the same amounts
+    // for saved records. Change both together. 75,010 lands on half a cent of Medicare tax.
+    it.each([
+        [75010, 61599.53],
+        [100000, 79180],
+        [120000, 93250],
+        [200000, 148927]
+    ])('matches the pay saved on a record for a salary of %d', (salary, takeHome) => {
+        expect(calculatePay(salary, DEFAULT_TAX_CONFIG).takeHomeYearly).toBe(takeHome);
+    });
+
     it('stops Social Security at the wage base', () => {
         expect(calculatePay(500000, DEFAULT_TAX_CONFIG).socialSecurityTax).toBe(11439);
     });

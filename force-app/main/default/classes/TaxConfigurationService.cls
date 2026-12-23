@@ -9,6 +9,13 @@ public with sharing class TaxConfigurationService {
     // Loaded once per transaction so bulk triggers don't repeat the metadata read
     private static TaxRates cachedRates;
 
+    // Lets tests supply records in place of the query, so they do not depend on
+    // the values an admin has set in the org. An empty list means "no record".
+    @TestVisible
+    private static List<Tax_Configuration__mdt> testConfigs;
+
+    private class TaxConfigurationException extends Exception {}
+
     /**
      * @description Typed tax rates for server-side calculations. Uses the same source as the
      *              LWC salary calculator, so saved records and the UI always agree.
@@ -23,7 +30,8 @@ public with sharing class TaxConfigurationService {
 
     /**
      * @description Gets the active tax configuration for the LWC salary calculator.
-     *              Falls back to hard-coded 2026 defaults if no CMDT record exists.
+     *              Falls back to the complete set of hard-coded 2026 defaults if no active
+     *              CMDT record exists, or if the record is incomplete or invalid.
      * @return Map with keys: standardDeduction, socialSecurityRate, socialSecurityWageBase,
      *         medicareRate, taxBrackets (List of bracket maps), taxYear
      */
@@ -38,6 +46,10 @@ public with sharing class TaxConfigurationService {
                 ORDER BY Tax_Year__c DESC
                 LIMIT 1
             ];
+
+            if (Test.isRunningTest() && testConfigs != null) {
+                configs = testConfigs;
+            }
 
             if (!configs.isEmpty()) {
                 return buildConfigMap(configs[0]);
@@ -60,13 +72,42 @@ public with sharing class TaxConfigurationService {
         result.put('socialSecurityWageBase', config.Social_Security_Wage_Base__c);
         result.put('medicareRate', config.Medicare_Rate__c);
 
-        // Parse tax brackets JSON
-        if (String.isNotBlank(config.Tax_Brackets_JSON__c)) {
-            result.put('taxBrackets', JSON.deserializeUntyped(config.Tax_Brackets_JSON__c));
+        for (String key : new List<String>{
+            'standardDeduction', 'socialSecurityRate', 'socialSecurityWageBase', 'medicareRate'
+        }) {
+            Decimal value = toDecimal(result.get(key));
+            if (value == null || value <= 0) {
+                throw new TaxConfigurationException('Missing or invalid ' + key);
+            }
         }
 
+        result.put('taxBrackets', parseBrackets(config.Tax_Brackets_JSON__c));
         result.put('source', 'Custom Metadata');
         return result;
+    }
+
+    /**
+     * @description Parses the bracket JSON. Throws if it is blank, malformed or incomplete,
+     *              so the caller falls back to the defaults instead of understating tax.
+     */
+    private static List<Object> parseBrackets(String bracketsJson) {
+        if (String.isBlank(bracketsJson)) {
+            throw new TaxConfigurationException('Tax brackets are blank');
+        }
+
+        List<Object> brackets = (List<Object>) JSON.deserializeUntyped(bracketsJson);
+        if (brackets.isEmpty()) {
+            throw new TaxConfigurationException('Tax brackets are empty');
+        }
+
+        for (Object item : brackets) {
+            TaxBracket bracket = new TaxBracket((Map<String, Object>) item);
+            if (bracket.lowerLimit == null || bracket.upperLimit == null || bracket.rate == null
+                || bracket.upperLimit <= bracket.lowerLimit) {
+                throw new TaxConfigurationException('Each tax bracket needs min, max and rate, with max above min');
+            }
+        }
+        return brackets;
     }
 
     private static Map<String, Object> getDefaultConfiguration() {
@@ -86,7 +127,7 @@ public with sharing class TaxConfigurationService {
             new Map<String, Object>{ 'min' => 256225, 'max' => 640600, 'rate' => 0.35 },
             new Map<String, Object>{ 'min' => 640600, 'max' => 999999999, 'rate' => 0.37 }
         });
-        defaults.put('source', 'Default (no Custom Metadata found)');
+        defaults.put('source', 'Default (no valid Custom Metadata found)');
         return defaults;
     }
 
@@ -101,16 +142,12 @@ public with sharing class TaxConfigurationService {
         public List<TaxBracket> brackets = new List<TaxBracket>();
 
         private TaxRates(Map<String, Object> config) {
-            Map<String, Object> defaults = getDefaultConfiguration();
-            this.standardDeduction = numberFrom(config, defaults, 'standardDeduction');
-            this.socialSecurityRate = numberFrom(config, defaults, 'socialSecurityRate');
-            this.socialSecurityWageBase = numberFrom(config, defaults, 'socialSecurityWageBase');
-            this.medicareRate = numberFrom(config, defaults, 'medicareRate');
+            this.standardDeduction = toDecimal(config.get('standardDeduction'));
+            this.socialSecurityRate = toDecimal(config.get('socialSecurityRate'));
+            this.socialSecurityWageBase = toDecimal(config.get('socialSecurityWageBase'));
+            this.medicareRate = toDecimal(config.get('medicareRate'));
 
-            Object rawBrackets = config.get('taxBrackets') != null
-                ? config.get('taxBrackets')
-                : defaults.get('taxBrackets');
-            for (Object rawBracket : (List<Object>) rawBrackets) {
+            for (Object rawBracket : (List<Object>) config.get('taxBrackets')) {
                 this.brackets.add(new TaxBracket((Map<String, Object>) rawBracket));
             }
         }
@@ -131,12 +168,8 @@ public with sharing class TaxConfigurationService {
         }
     }
 
-    private static Decimal numberFrom(Map<String, Object> config, Map<String, Object> defaults, String key) {
-        return toDecimal(config.get(key) != null ? config.get(key) : defaults.get(key));
-    }
-
     // Parsed JSON yields Integer, Decimal or Double depending on the literal
     private static Decimal toDecimal(Object value) {
-        return Decimal.valueOf(String.valueOf(value));
+        return value == null ? null : Decimal.valueOf(String.valueOf(value));
     }
 }
