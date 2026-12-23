@@ -50,6 +50,17 @@ describe('c-tracker-utils', () => {
         expect(result.takeHomeYearly).toBe(79180);
     });
 
+    // JobApplicationTriggerTest.testTriggerAgreesWithSalaryCalculator asserts the same amounts
+    // for saved records. Change both together. 75,010 lands on half a cent of Medicare tax.
+    it.each([
+        [75010, 61599.53],
+        [100000, 79180.00],
+        [120000, 93250.00],
+        [200000, 148927.00]
+    ])('matches the pay saved on a record for a salary of %d', (salary, takeHome) => {
+        expect(calculateTakeHome(salary).takeHomeYearly).toBe(takeHome);
+    });
+
     it('stops Social Security at the wage base and handles low or missing salaries', () => {
         expect(calculateTakeHome(500000).socialSecurityTax).toBe(11439);
         expect(calculateTakeHome(10000).federalTax).toBe(0);

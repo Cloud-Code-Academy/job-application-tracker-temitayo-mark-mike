@@ -1,14 +1,23 @@
 /**
  * @description Service to read tax configuration from Custom Metadata Types.
+ *              Shared by SalaryCalculationService (triggers) and the salaryCalculator LWC.
  *              Allows admins to update tax brackets/rates without code deployment.
  * @author Modernization Enhancement
  * @date 2026-03-25
  */
 public with sharing class TaxConfigurationService {
 
+    // Lets tests supply records in place of the query, so they do not depend on
+    // the values an admin has set in the org. An empty list means "no record".
+    @TestVisible
+    private static List<Tax_Configuration__mdt> testConfigs;
+
+    private class TaxConfigurationException extends Exception {}
+
     /**
-     * @description Gets the active tax configuration for the LWC salary calculator.
-     *              Falls back to hard-coded 2026 defaults if no CMDT record exists.
+     * @description Gets the active tax configuration.
+     *              Falls back to the complete set of hard-coded 2026 defaults if no active
+     *              CMDT record exists, or if the record is incomplete or invalid.
      * @return Map with keys: standardDeduction, socialSecurityRate, socialSecurityWageBase,
      *         medicareRate, taxBrackets (List of bracket maps), taxYear
      */
@@ -24,6 +33,10 @@ public with sharing class TaxConfigurationService {
                 LIMIT 1
             ];
 
+            if (Test.isRunningTest() && testConfigs != null) {
+                configs = testConfigs;
+            }
+
             if (!configs.isEmpty()) {
                 return buildConfigMap(configs[0]);
             }
@@ -37,6 +50,15 @@ public with sharing class TaxConfigurationService {
         }
     }
 
+    /**
+     * @description Converts a configuration value (Integer, Decimal or Double) to Decimal
+     * @param value Numeric value from the configuration map, or null
+     * @return The value as a Decimal, or null
+     */
+    public static Decimal toDecimal(Object value) {
+        return value == null ? null : Decimal.valueOf(String.valueOf(value));
+    }
+
     private static Map<String, Object> buildConfigMap(Tax_Configuration__mdt config) {
         Map<String, Object> result = new Map<String, Object>();
         result.put('taxYear', config.Tax_Year__c);
@@ -45,13 +67,44 @@ public with sharing class TaxConfigurationService {
         result.put('socialSecurityWageBase', config.Social_Security_Wage_Base__c);
         result.put('medicareRate', config.Medicare_Rate__c);
 
-        // Parse tax brackets JSON. A record without brackets would mean no income tax, so use the defaults.
-        result.put('taxBrackets', String.isNotBlank(config.Tax_Brackets_JSON__c)
-            ? JSON.deserializeUntyped(config.Tax_Brackets_JSON__c)
-            : getDefaultConfiguration().get('taxBrackets'));
+        for (String key : new List<String>{
+            'standardDeduction', 'socialSecurityRate', 'socialSecurityWageBase', 'medicareRate'
+        }) {
+            Decimal value = toDecimal(result.get(key));
+            if (value == null || value <= 0) {
+                throw new TaxConfigurationException('Missing or invalid ' + key);
+            }
+        }
 
+        result.put('taxBrackets', parseBrackets(config.Tax_Brackets_JSON__c));
         result.put('source', 'Custom Metadata');
         return result;
+    }
+
+    /**
+     * @description Parses the bracket JSON. Throws if it is blank, malformed or incomplete,
+     *              so the caller falls back to the defaults instead of understating tax.
+     */
+    private static List<Object> parseBrackets(String bracketsJson) {
+        if (String.isBlank(bracketsJson)) {
+            throw new TaxConfigurationException('Tax brackets are blank');
+        }
+
+        List<Object> brackets = (List<Object>) JSON.deserializeUntyped(bracketsJson);
+        if (brackets.isEmpty()) {
+            throw new TaxConfigurationException('Tax brackets are empty');
+        }
+
+        for (Object item : brackets) {
+            Map<String, Object> bracket = (Map<String, Object>) item;
+            Decimal lower = toDecimal(bracket.get('min'));
+            Decimal upper = toDecimal(bracket.get('max'));
+            Decimal rate = toDecimal(bracket.get('rate'));
+            if (lower == null || upper == null || rate == null || upper <= lower) {
+                throw new TaxConfigurationException('Each tax bracket needs min, max and rate, with max above min');
+            }
+        }
+        return brackets;
     }
 
     private static Map<String, Object> getDefaultConfiguration() {
@@ -70,7 +123,7 @@ public with sharing class TaxConfigurationService {
             new Map<String, Object>{ 'min' => 256225, 'max' => 640600, 'rate' => 0.35 },
             new Map<String, Object>{ 'min' => 640600, 'max' => 999999999, 'rate' => 0.37 }
         });
-        defaults.put('source', 'Default (no Custom Metadata found)');
+        defaults.put('source', 'Default (no valid Custom Metadata found)');
         return defaults;
     }
 }

@@ -660,6 +660,8 @@ Profile visibility set to DefaultOn for System Administrator.
 
 **Fixed**
 - Saved take-home pay used 2023 tax rates while the calculator showed 2025. Both now read `Tax_Configuration__mdt`, with a new 2026 record.
+- Missing or invalid tax settings now fall back to a complete set of defaults, so saving never fails and tax is never understated.
+- Take-home pay rounds half up in Apex, like the calculator. `ValidationRuleService` no longer checks Social Security against the 2023 maximum.
 - "Check Availability" returned random results. It now checks the user's calendar, and scheduling runs the same check.
 - Interview rate and success rate counted drafts (Saved, Applying). They now use submitted applications only.
 - The pipeline board and CSV export left out Saved and Applying applications.
