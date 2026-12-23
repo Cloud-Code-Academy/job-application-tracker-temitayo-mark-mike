@@ -653,3 +653,17 @@ Profile visibility set to DefaultOn for System Administrator.
 | Admin Profile Update | 1/1 | Succeeded |
 | Job Application Records | 30 new | Succeeded |
 | **Total** | **43+** | **Succeeded** |
+
+---
+
+## One Source of Tax Rules
+
+`SalaryCalculationService` (used by the Job Application trigger and the calculator's "Precise (Server)" mode) still had 2023 values hard-coded, while the calculator's default mode read `Tax_Configuration__mdt`. At $120,000 they gave $91,944 and $92,773. Both now use `TaxConfigurationService`, and both give $92,773.
+
+- **Bulk-safe:** the configuration is read at most once per transaction, not once per record.
+- **Fallback:** if the active record is missing, incomplete or invalid, the full set of 2025 defaults is used, so saving never fails and years are never mixed.
+- **Rounding:** Apex now rounds half up, like the LWC. Half-even rounding could differ by a cent.
+- **`ValidationRuleService`:** its Social Security check used the 2023 cap ($9,932.40) and would have warned about correct values above the old wage base.
+- **Permission sets:** `Job_Application_User` and `Job_Application_Manager` now grant `TaxConfigurationService`. Without it the calculator falls back to its built-in defaults and ignores later configuration changes.
+
+**Existing records keep their old values.** The trigger recalculates only when `Salary__c` changes, so records saved earlier show 2023-based amounts until then. The same applies after any future change to the tax configuration.

@@ -19,19 +19,19 @@ System.debug('Monthly Difference: $' + (difference/12).setScale(2));
 
 // Test with different federal tax brackets
 System.debug('\n=== Federal Tax Bracket Analysis ===');
-// Current system: 22% bracket starts at $44,725
+// Current system: 22% bracket starts at $48,475 (2025)
 // Let's see what happens if it started at $40,000 instead
 
-Decimal income = 60000;
-Decimal standardDeduction = 13850;
-Decimal taxableIncome = income - standardDeduction; // $46,150
+Decimal income = 70000;
+Decimal standardDeduction = 15000;
+Decimal taxableIncome = income - standardDeduction; // $55,000
 
-// Current brackets: 10% up to $11K, 12% from $11K to $44,725, 22% from $44,725+
-Decimal currentTax = (11000 * 0.10) + ((44725 - 11000) * 0.12) + ((taxableIncome - 44725) * 0.22);
+// Current brackets: 10% up to $11,925, 12% from $11,925 to $48,475, 22% from $48,475+
+Decimal currentTax = (11925 * 0.10) + ((48475 - 11925) * 0.12) + ((taxableIncome - 48475) * 0.22);
 
-// Modified brackets: 10% up to $11K, 12% from $11K to $40,000, 22% from $40,000+
-Decimal modifiedTax = (11000 * 0.10) + ((40000 - 11000) * 0.12) + ((taxableIncome - 40000) * 0.22);
+// Modified brackets: 10% up to $11,925, 12% from $11,925 to $40,000, 22% from $40,000+
+Decimal modifiedTax = (11925 * 0.10) + ((40000 - 11925) * 0.12) + ((taxableIncome - 40000) * 0.22);
 
-System.debug('$60K salary with current brackets: $' + currentTax.setScale(2));
-System.debug('$60K salary with modified brackets: $' + modifiedTax.setScale(2));
+System.debug('$70K salary with current brackets: $' + currentTax.setScale(2));
+System.debug('$70K salary with modified brackets: $' + modifiedTax.setScale(2));
 System.debug('Tax increase from bracket change: $' + (modifiedTax - currentTax).setScale(2));
