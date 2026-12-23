@@ -12,13 +12,16 @@ private class SalaryCalculationServiceTest {
 
     /** Fixed 2025 rules, so these tests still pass after an admin updates the metadata */
     private static void use2025Rules() {
-        SalaryCalculationService.activeRules = new SalaryCalculationService.TaxRules(new Map<String, Object>{
-            'standardDeduction' => 15000,
-            'socialSecurityRate' => 0.062,
-            'socialSecurityWageBase' => 176100,
-            'medicareRate' => 0.0145,
-            'taxBrackets' => JSON.deserializeUntyped(BRACKETS_2025)
-        });
+        TaxConfigurationService.testConfigs = new List<Tax_Configuration__mdt>{
+            new Tax_Configuration__mdt(
+                Tax_Year__c = 2025,
+                Standard_Deduction__c = 15000,
+                Social_Security_Rate__c = 0.062,
+                Social_Security_Wage_Base__c = 176100,
+                Medicare_Rate__c = 0.0145,
+                Tax_Brackets_JSON__c = BRACKETS_2025
+            )
+        };
     }
 
     @IsTest
@@ -65,7 +68,7 @@ private class SalaryCalculationServiceTest {
             FROM Job_Application__c
             WHERE Id = :jobApp.Id
         ];
-        System.assertEquals((wageBase * rate).setScale(2), jobApp.Social_Security_Tax__c, 'Record should use the configured cap');
+        System.assertEquals((wageBase * rate).setScale(2, RoundingMode.HALF_UP), jobApp.Social_Security_Tax__c, 'Record should use the configured cap');
         System.assertEquals(expected.get('takeHomeYearly'), jobApp.Take_Home_Pay_Yearly__c, 'Record and breakdown should agree');
     }
 

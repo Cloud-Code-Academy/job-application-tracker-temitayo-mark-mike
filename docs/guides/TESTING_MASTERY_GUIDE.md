@@ -228,7 +228,7 @@ public class SalaryCalculationServiceTest {
         
         // Test wage base limit
         Decimal highIncomeResult = SalaryCalculationService.calculateSocialSecurityTax(200000);
-        Decimal expectedCapped = 176100 * 0.062; // Capped at the 2025 wage base in Tax_Configuration__mdt
+        Decimal expectedCapped = 176100 * 0.062; // Capped at the 2025 wage base
         System.assertEquals(expectedCapped, highIncomeResult, 'Should cap at wage base limit');
     }
     

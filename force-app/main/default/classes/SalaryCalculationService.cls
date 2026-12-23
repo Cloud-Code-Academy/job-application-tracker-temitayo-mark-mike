@@ -1,22 +1,27 @@
 /**
  * @description Service class for calculating take-home pay including tax deductions
- * Uses the active tax rules from TaxConfigurationService (Tax_Configuration__mdt), the same
- * source as the salaryCalculator component, so saved records and the calculator agree
+ * Federal brackets, deduction, Social Security and Medicare values come from
+ * TaxConfigurationService (Tax_Configuration__mdt), the same source the salaryCalculator LWC uses
  * @author Temitayo Oluwalade
  * @date 2024
  */
 public with sharing class SalaryCalculationService {
     
-    // Loaded once per transaction, so a bulk save runs a single metadata query
-    @TestVisible
-    private static TaxRules activeRules {
-        get {
-            if (activeRules == null) {
-                activeRules = new TaxRules(TaxConfigurationService.getActiveTaxConfiguration());
-            }
-            return activeRules;
+    // Tax rules for this transaction. Loaded once, on first use, so a bulk trigger
+    // costs at most one query however many records it processes.
+    private static TaxRules cachedRules;
+
+    /**
+     * @description Returns the active tax rules, reading them on first use only.
+     *              TaxConfigurationService supplies its built-in defaults when the
+     *              Custom Metadata record is missing or unusable.
+     * @return Tax rules shared by every calculation in this transaction
+     */
+    private static TaxRules getRules() {
+        if (cachedRules == null) {
+            cachedRules = new TaxRules(TaxConfigurationService.getActiveTaxConfiguration());
         }
-        set;
+        return cachedRules;
     }
     
     /**
@@ -41,7 +46,7 @@ public with sharing class SalaryCalculationService {
         // Calculate federal income tax
         Decimal federalTax = calculateFederalIncomeTax(grossSalary);
         
-        // Calculate Social Security tax (up to the wage base limit)
+        // Calculate Social Security tax (up to wage base limit)
         Decimal socialSecurityTax = calculateSocialSecurityTax(grossSalary);
         
         // Calculate Medicare tax (on all income)
@@ -70,8 +75,10 @@ public with sharing class SalaryCalculationService {
             return 0;
         }
         
+        TaxRules rules = getRules();
+        
         // Apply standard deduction
-        Decimal taxableIncome = Math.max(0, grossIncome - activeRules.standardDeduction);
+        Decimal taxableIncome = Math.max(0, grossIncome - rules.standardDeduction);
         
         if (taxableIncome <= 0) {
             return 0;
@@ -80,7 +87,7 @@ public with sharing class SalaryCalculationService {
         Decimal totalTax = 0;
         Decimal remainingIncome = taxableIncome;
         
-        for (TaxBracket bracket : activeRules.brackets) {
+        for (TaxBracket bracket : rules.brackets) {
             if (remainingIncome <= 0) {
                 break;
             }
@@ -94,11 +101,11 @@ public with sharing class SalaryCalculationService {
             }
         }
         
-        return totalTax.setScale(2);
+        return roundToCents(totalTax);
     }
     
     /**
-     * @description Calculates Social Security tax (up to the wage base)
+     * @description Calculates Social Security tax (up to wage base)
      * @param grossIncome Gross annual income
      * @return Social Security tax amount
      */
@@ -107,9 +114,10 @@ public with sharing class SalaryCalculationService {
             return 0;
         }
         
-        Decimal taxableWages = Math.min(grossIncome, activeRules.socialSecurityWageBase);
+        TaxRules rules = getRules();
+        Decimal taxableWages = Math.min(grossIncome, rules.socialSecurityWageBase);
         
-        return (taxableWages * activeRules.socialSecurityRate).setScale(2);
+        return roundToCents(taxableWages * rules.socialSecurityRate);
     }
     
     /**
@@ -122,7 +130,15 @@ public with sharing class SalaryCalculationService {
             return 0;
         }
 
-        return (grossIncome * activeRules.medicareRate).setScale(2);
+        return roundToCents(grossIncome * getRules().medicareRate);
+    }
+
+    /**
+     * @description Rounds half up, like Math.round in the salaryCalculator LWC.
+     *              The setScale default is half-even, which can differ by a cent.
+     */
+    private static Decimal roundToCents(Decimal amount) {
+        return amount.setScale(2, RoundingMode.HALF_UP);
     }
 
     /**
@@ -176,9 +192,8 @@ public with sharing class SalaryCalculationService {
     }
     
     /**
-     * @description Typed view of the configuration map from TaxConfigurationService
+     * @description Typed copy of the TaxConfigurationService configuration map
      */
-    @TestVisible
     private class TaxRules {
         public Decimal standardDeduction;
         public Decimal socialSecurityRate;
@@ -187,28 +202,20 @@ public with sharing class SalaryCalculationService {
         public List<TaxBracket> brackets = new List<TaxBracket>();
         
         public TaxRules(Map<String, Object> config) {
-            this.standardDeduction = toDecimal(config.get('standardDeduction'));
-            this.socialSecurityRate = toDecimal(config.get('socialSecurityRate'));
-            this.socialSecurityWageBase = toDecimal(config.get('socialSecurityWageBase'));
-            this.medicareRate = toDecimal(config.get('medicareRate'));
+            this.standardDeduction = TaxConfigurationService.toDecimal(config.get('standardDeduction'));
+            this.socialSecurityRate = TaxConfigurationService.toDecimal(config.get('socialSecurityRate'));
+            this.socialSecurityWageBase = TaxConfigurationService.toDecimal(config.get('socialSecurityWageBase'));
+            this.medicareRate = TaxConfigurationService.toDecimal(config.get('medicareRate'));
             
-            // Defaults and parsed metadata use different list types, so read both through JSON
-            List<Object> rawBrackets = (List<Object>) JSON.deserializeUntyped(
-                JSON.serialize(config.get('taxBrackets'))
-            );
-            for (Object rawBracket : rawBrackets) {
-                Map<String, Object> bracket = (Map<String, Object>) rawBracket;
+            for (Object item : (List<Object>) config.get('taxBrackets')) {
+                Map<String, Object> bracket = (Map<String, Object>) item;
                 this.brackets.add(new TaxBracket(
-                    toDecimal(bracket.get('min')),
-                    toDecimal(bracket.get('max')),
-                    toDecimal(bracket.get('rate'))
+                    TaxConfigurationService.toDecimal(bracket.get('min')),
+                    TaxConfigurationService.toDecimal(bracket.get('max')),
+                    TaxConfigurationService.toDecimal(bracket.get('rate'))
                 ));
             }
         }
-    }
-    
-    private static Decimal toDecimal(Object value) {
-        return Decimal.valueOf(String.valueOf(value));
     }
     
     /**

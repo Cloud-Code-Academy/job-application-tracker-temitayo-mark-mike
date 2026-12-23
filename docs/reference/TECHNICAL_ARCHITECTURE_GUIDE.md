@@ -158,13 +158,16 @@ IF(Salary__c > 13850,
 
 **🎯 Why We Didn't Choose This:** Tax calculations are too complex for formula fields, and we need flexibility for future changes.
 
-#### **Option 2: Apex with Custom Settings (Our Choice)**
+#### **Option 2: Apex with Custom Metadata (Our Choice)**
 ```apex
-private static final List<TaxBracket> TAX_BRACKETS = new List<TaxBracket>{
-    new TaxBracket(0, 11000, 0.10),
-    new TaxBracket(11000, 44725, 0.12),
-    // ... more brackets
-};
+// Read once per transaction from Tax_Configuration__mdt, with built-in defaults
+// if the record is missing or invalid. The salaryCalculator LWC uses the same source.
+private static TaxRules getRules() {
+    if (cachedRules == null) {
+        cachedRules = new TaxRules(TaxConfigurationService.getActiveTaxConfiguration());
+    }
+    return cachedRules;
+}
 ```
 
 **✅ Pros:**
